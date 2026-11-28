@@ -314,7 +314,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: Math.max(insets.top + 39, 83),
+              paddingTop: Platform.OS === 'web' ? 32 : Math.max(insets.top + 20, 48),
               paddingBottom: Math.max(insets.bottom + 20, 34),
             },
           ]}
@@ -463,38 +463,30 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             <View style={styles.dividerLine} />
           </View>
 
-          {/* ── Social Auth Options (192px x 56px, gap: 80px) ── */}
+          {/* ── Social Auth Option: Centered Continue with Google ── */}
           <View style={styles.socialButtonsContainer}>
-            {/* Google OAuth Button */}
             <TouchableOpacity
               activeOpacity={0.75}
               disabled={isGoogleLoading}
-              style={[styles.socialButton, isGoogleLoading && { opacity: 0.78 }]}
+              style={[styles.googleButton, isGoogleLoading && { opacity: 0.78 }]}
               onPress={handleGoogleSignUp}
               accessibilityRole="button"
               accessibilityLabel="Continue with Google"
               accessibilityState={{ busy: isGoogleLoading }}
             >
-              {isGoogleLoading ? (
-                <ActivityIndicator size="small" color="rgba(0, 8, 20, 0.96)" />
-              ) : (
-                <GoogleIcon size={24} />
+              <GoogleIcon size={22} />
+              <Text style={styles.googleButtonText}>Continue with Google</Text>
+              {isGoogleLoading && (
+                <ActivityIndicator
+                  size="small"
+                  color="rgba(0, 8, 20, 0.96)"
+                  style={styles.googleLoader}
+                />
               )}
-            </TouchableOpacity>
-
-            {/* Apple OAuth Button */}
-            <TouchableOpacity
-              activeOpacity={0.75}
-              style={styles.socialButton}
-              onPress={() => {
-                // Stub OAuth
-              }}
-            >
-              <AppleIcon size={24} />
             </TouchableOpacity>
           </View>
 
-          {/* ── Already have an account? Login Footer (249px x 48px) ── */}
+          {/* ── Already have an account? Login Footer ── */}
           <View style={styles.loginRow}>
             <Text style={styles.alreadyHaveText}>I already have an account</Text>
             <TouchableOpacity
@@ -506,14 +498,23 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* ── Application Terms and condition Footer (194px x 16px) ── */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={styles.termsButton}
-            onPress={handleTermsPress}
-          >
-            <Text style={styles.termsText}>Application Terms and condition</Text>
-          </TouchableOpacity>
+          {/* ── Application Terms and condition Footer ── */}
+          <View style={styles.termsRow}>
+            <Text style={styles.termsBaseText}>Application </Text>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => safeRouter.push('/terms-policy' as any)}
+            >
+              <Text style={styles.termsBlueText}>Terms</Text>
+            </TouchableOpacity>
+            <Text style={styles.termsBaseText}> and </Text>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => safeRouter.push('/terms-policy' as any)}
+            >
+              <Text style={styles.termsBlueText}>condition</Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -559,8 +560,8 @@ const styles = StyleSheet.create({
     maxWidth: 358,
     alignSelf: 'center',
     alignItems: 'center',
-    gap: 16,
-    marginBottom: 40,
+    gap: 12,
+    marginBottom: 48,
   },
   headerTitle: {
     fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
@@ -770,24 +771,39 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
 
-  /* ── Social Buttons (width: 192px, gap: 80px) ── */
+  /* ── Social Button: Centered Continue with Google ── */
   socialButtonsContainer: {
-    width: 192,
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 32,
-  },
-  socialButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#C0C0CC',
+    width: '100%',
+    maxWidth: 358,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 32,
+  },
+  googleButton: {
+    width: '100%',
+    maxWidth: 358,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(192, 192, 204, 0.96)',
     backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  googleButtonText: {
+    fontFamily: Platform.OS === 'ios' ? 'Inter' : 'Inter_500Medium',
+    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 24,
+    letterSpacing: 0.15,
+    color: 'rgba(0, 8, 20, 0.96)',
+    includeFontPadding: false,
+  },
+  googleLoader: {
+    marginLeft: 2,
   },
 
   /* ── Login Switch Row ── */
@@ -815,21 +831,37 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontSize: 16,
     lineHeight: 24,
-    color: '#1A82FF',
+    letterSpacing: 0.15,
+    color: 'rgba(26, 130, 255, 0.9)',
+    textDecorationLine: 'underline',
     includeFontPadding: false,
   },
 
   /* ── Terms and condition Footer ── */
-  termsButton: {
-    paddingVertical: 4,
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 16,
+    marginBottom: 16,
   },
-  termsText: {
+  termsBaseText: {
     fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
     fontWeight: '400',
     fontSize: 12,
     lineHeight: 16,
-    color: 'rgba(96, 96, 102, 0.96)',
-    textAlign: 'center',
+    letterSpacing: 0.4,
+    color: '#000000',
+    includeFontPadding: false,
+  },
+  termsBlueText: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontWeight: '400',
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.4,
+    color: 'rgba(26, 130, 255, 0.9)',
+    textDecorationLine: 'underline',
     includeFontPadding: false,
   },
 });

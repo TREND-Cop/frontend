@@ -1,5 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   Animated,
   Dimensions,
@@ -93,12 +94,31 @@ export const ProviderOnboardingScreen: React.FC<ProviderOnboardingScreenProps> =
 }) => {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<'login' | 'create_account'>(initialTab);
+  const [pressedRole, setPressedRole] = useState<'business_owner' | 'staff' | null>(null);
+  const [activePressCard, setActivePressCard] = useState<'business_owner' | 'staff' | null>(null);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pillAnim = useRef(new Animated.Value(initialTab === 'login' ? 0 : 162)).current;
+
+  useFocusEffect(
+    useCallback(() => {
+      setPressedRole(null);
+      setActivePressCard(null);
+      return () => {
+        if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      };
+    }, [])
+  );
 
   useEffect(() => {
     setActiveTab(initialTab);
     pillAnim.setValue(initialTab === 'login' ? 0 : 162);
   }, [initialTab]);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   const handleTabChange = (tab: 'login' | 'create_account') => {
     if (tab === activeTab) return;
@@ -113,9 +133,14 @@ export const ProviderOnboardingScreen: React.FC<ProviderOnboardingScreenProps> =
   };
 
   const handleRolePress = (role: 'business_owner' | 'staff') => {
-    if (onSelectRole) {
-      onSelectRole(role, activeTab);
-    }
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    triggerLightHaptic();
+    setPressedRole(role);
+    navTimerRef.current = setTimeout(() => {
+      if (onSelectRole) {
+        onSelectRole(role, activeTab);
+      }
+    }, 120);
   };
 
   return (
@@ -197,10 +222,15 @@ export const ProviderOnboardingScreen: React.FC<ProviderOnboardingScreenProps> =
         {activeTab === 'create_account' || businessOwnerOnly ? (
           /* Single Business Owner Card (358px x 112px) */
           <TactilePressable
+            pressScale={0.965}
+            pressTranslateY={2}
             style={[
               styles.businessOwnerButtonFull,
-              activeTab === 'create_account' && styles.businessOwnerButtonCreateSurface,
+              (activePressCard === 'business_owner' || pressedRole === 'business_owner') &&
+                styles.roleCardPressed,
             ]}
+            onPressIn={() => setActivePressCard('business_owner')}
+            onPressOut={() => setActivePressCard(null)}
             onPress={() => handleRolePress('business_owner')}
           >
             <View
@@ -432,9 +462,13 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   businessOwnerButtonCreateSurface: {
-    backgroundColor: 'rgba(247, 247, 247, 0.96)',
-    shadowOpacity: 0,
-    elevation: 0,
+    backgroundColor: '#FFFFFF',
+  },
+  roleCardPressed: {
+    backgroundColor: 'rgba(242, 244, 248, 0.98)',
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    shadowOpacity: 0.04,
+    elevation: 1,
   },
 
   /* Frame 1000006400 (198px x 32px, gap: 6px) */

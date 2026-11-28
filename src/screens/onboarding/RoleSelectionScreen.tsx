@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   BackHandler,
   Platform,
@@ -37,6 +38,15 @@ export const RoleSelectionScreen: React.FC = () => {
   const screenHeight = windowHeight > 0 ? windowHeight : 844;
   const [selectedRole, setSelectedRole] = useState<RoleOptionId | null>(null);
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      setSelectedRole(null);
+      return () => {
+        if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      };
+    }, [])
+  );
 
   useEffect(() => {
     return () => {
@@ -144,10 +154,10 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({
       ios: 'SF Pro',
       android: 'DMSans_500Medium',
-      web: 'DMSans_500Medium, sans-serif',
+      web: '"DM Sans", sans-serif',
       default: 'DMSans_500Medium',
     }),
-    ...(Platform.OS === 'web' ? { fontWeight: '400' as const } : { fontWeight: '500' as const }),
+    fontWeight: '500',
     fontSize: 24,
     lineHeight: 32,
     letterSpacing: 0.1,
@@ -176,13 +186,13 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({
       ios: 'SF Pro',
       android: 'DMSans_600SemiBold',
-      web: 'DMSans_600SemiBold, sans-serif',
+      web: '"DM Sans", sans-serif',
       default: 'DMSans_600SemiBold',
     }),
-    ...(Platform.OS === 'web' ? { fontWeight: '400' as const } : { fontWeight: '600' as const }),
+    fontWeight: '600',
     fontSize: 32,
-    lineHeight: 32,
-    letterSpacing: 0.6,
+    lineHeight: 36,
+    letterSpacing: 0.4,
     color: 'rgba(0, 8, 20, 0.96)',
     includeFontPadding: false,
   },
@@ -210,7 +220,7 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({
       ios: 'SF Pro',
       android: 'DMSans_400Regular',
-      web: 'DMSans_400Regular, sans-serif',
+      web: '"DM Sans", sans-serif',
       default: 'DMSans_400Regular',
     }),
     fontWeight: '400',

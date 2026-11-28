@@ -13,6 +13,7 @@ import {
   Pressable,
   Keyboard,
   BackHandler,
+  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -238,18 +239,36 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
     [safeRouter]
   );
 
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
   useEffect(() => {
-    consumeProviderGoogleRedirectResult().then((res) => {
-      if (res) finishProviderGoogleAuth(res);
+    consumeProviderGoogleRedirectResult().then(async (res) => {
+      if (res) {
+        setIsGoogleLoading(true);
+        try {
+          await finishProviderGoogleAuth(res);
+        } finally {
+          setIsGoogleLoading(false);
+        }
+      }
     });
   }, [finishProviderGoogleAuth]);
 
   const handleGoogleLogin = async () => {
+    if (isGoogleLoading) return;
     setIdentifierError(null);
     setPasswordError(null);
-    setIsLoading(true);
-    const res = await signInProviderWithGoogle();
-    await finishProviderGoogleAuth(res);
+    setIsGoogleLoading(true);
+    let redirecting = false;
+    try {
+      const res = await signInProviderWithGoogle();
+      redirecting = !!res.redirecting;
+      await finishProviderGoogleAuth(res);
+    } finally {
+      if (!redirecting) {
+        setIsGoogleLoading(false);
+      }
+    }
   };
 
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -328,7 +347,7 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
               />
 
               {/* Status Indicator (Checkmark if valid, clear if error) */}
-              {isIdentifierValid && (
+              {isIdentifierValid && !identifierError && (
                 <View style={styles.checkmarkCircle}>
                   <Check size={12} color="#FFFFFF" strokeWidth={2.5} />
                 </View>
@@ -433,22 +452,26 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
             <View style={styles.dividerLine} />
           </View>
 
-          {/* ── Social Sign In Options: Google & Apple (56x56 buttons, gap 80px) ── */}
+          {/* ── Social Sign In Option: Centered Continue with Google ── */}
           <View style={styles.socialRow}>
             <TouchableOpacity
-              style={styles.socialButton}
-              activeOpacity={0.8}
+              style={[styles.googleButton, isGoogleLoading && { opacity: 0.78 }]}
+              activeOpacity={0.75}
+              disabled={isGoogleLoading}
               onPress={handleGoogleLogin}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+              accessibilityState={{ busy: isGoogleLoading }}
             >
-              <GoogleIcon size={24} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.socialButton}
-              activeOpacity={0.8}
-              onPress={() => console.log('Apple Sign In')}
-            >
-              <AppleIcon size={24} />
+              <GoogleIcon size={22} />
+              <Text style={styles.googleButtonText}>Continue with Google</Text>
+              {isGoogleLoading && (
+                <ActivityIndicator
+                  size="small"
+                  color="rgba(0, 8, 20, 0.96)"
+                  style={styles.googleLoader}
+                />
+              )}
             </TouchableOpacity>
           </View>
 
@@ -775,24 +798,42 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
 
-  /* ── Social Buttons ── */
+  /* ── Social Button: Centered Continue with Google ── */
   socialRow: {
-    width: 192,
-    height: 56,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 358,
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 24,
   },
 
-  socialButton: {
-    width: 56,
-    height: 56,
+  googleButton: {
+    width: '100%',
+    maxWidth: 358,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: 'rgba(192, 192, 204, 0.96)',
-    borderRadius: 16,
-    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+
+  googleButtonText: {
+    fontFamily: Platform.OS === 'ios' ? 'Inter' : 'Inter_500Medium',
+    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 24,
+    letterSpacing: 0.15,
+    color: 'rgba(0, 8, 20, 0.96)',
+    includeFontPadding: false,
+  },
+
+  googleLoader: {
+    marginLeft: 2,
   },
 
   /* ── Footer Row ── */
