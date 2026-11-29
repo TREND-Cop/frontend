@@ -193,6 +193,9 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
         businessStore.updateProfile({
           name: biz.name || undefined,
           address: biz.address || undefined,
+          ...(biz.is_open !== undefined
+            ? { isOpen: biz.is_open !== false && biz.is_open !== 0 }
+            : {}),
         });
       }
     } catch {
@@ -223,6 +226,9 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
           businessStore.updateProfile({
             name: biz.name || undefined,
             address: biz.address || undefined,
+            ...(biz.is_open !== undefined
+              ? { isOpen: biz.is_open !== false && biz.is_open !== 0 }
+              : {}),
           });
         }
       } catch {

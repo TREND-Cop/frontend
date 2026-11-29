@@ -679,21 +679,37 @@ export const ProviderAppointmentDetailScreen: React.FC = () => {
   const [isCancelling, setIsCancelling] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelStep, setCancelStep] = useState<1 | 2>(1);
-  const [countdownSeconds, setCountdownSeconds] = useState(
-    (params as any).timerUp === 'true' ||
+  const [countdownSeconds, setCountdownSeconds] = useState(() => {
+    if (
+      (params as any).timerUp === 'true' ||
       (params as any).isTimerUp === 'true' ||
       (params as any).countdown === '0'
-      ? 0
-      : 300
-  );
+    ) {
+      return 0;
+    }
+    const createdAtParam = Number((params as any).createdAt);
+    const effectiveCreatedAt =
+      Number.isFinite(createdAtParam) && createdAtParam > 0
+        ? createdAtParam
+        : appointment?.createdAt;
+    if (isRequest && effectiveCreatedAt) {
+      const elapsed = Math.max(0, Math.floor((Date.now() - effectiveCreatedAt) / 1000));
+      return Math.max(0, 180 - elapsed);
+    }
+    const numericCountdown = Number((params as any).countdown);
+    if (Number.isFinite(numericCountdown) && numericCountdown > 0) {
+      return Math.floor(numericCountdown);
+    }
+    return isRequest ? 179 : 300;
+  });
 
   useEffect(() => {
-    if (!isAwaiting) return;
+    if (!isAwaiting && !isRequest) return;
     const interval = setInterval(() => {
       setCountdownSeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
-  }, [isAwaiting]);
+  }, [isAwaiting, isRequest]);
 
   const countdownMinutes = Math.floor(countdownSeconds / 60);
   const countdownRemainingSecs = countdownSeconds % 60;

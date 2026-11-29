@@ -1,6 +1,44 @@
 import { useEffect, useState } from 'react';
 import { trendApi, getAuthToken, extractArray } from '../api/trendApi';
 
+export const PENDING_ACCEPT_WINDOW_SECONDS = 180; // 3 minutes
+
+export function getPendingRemainingSeconds(
+  createdAt?: number,
+  nowMs: number = Date.now(),
+  fallbackSeconds: number = 179
+): number {
+  if (!createdAt || !Number.isFinite(createdAt)) return fallbackSeconds;
+  const elapsedSec = Math.max(0, Math.floor((nowMs - createdAt) / 1000));
+  return Math.max(0, PENDING_ACCEPT_WINDOW_SECONDS - elapsedSec);
+}
+
+export function formatCountdownSeconds(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
+export function formatPendingCountdown(
+  createdAt?: number,
+  nowMs: number = Date.now(),
+  fallbackSeconds: number = 179
+): string {
+  return formatCountdownSeconds(getPendingRemainingSeconds(createdAt, nowMs, fallbackSeconds));
+}
+
+export function formatElapsedFromTimestamp(isoOrMs?: string | number | null): string {
+  if (!isoOrMs) return '0:00:00';
+  const ts = typeof isoOrMs === 'number' ? isoOrMs : new Date(isoOrMs).getTime();
+  if (!Number.isFinite(ts)) return '0:00:00';
+  const totalSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${hrs}:${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
 let hasHydratedBookings = false;
 
 export function resetProviderBookingsHydration(): void {
@@ -62,7 +100,7 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
           ...baseFields,
           status: 'in-progress',
           statusText: 'Appointment In-Progress',
-          elapsedTime: '0:00:00',
+          elapsedTime: formatElapsedFromTimestamp(b.updated_at || b.created_at),
           appointmentDate: b.date || 'Today',
           appointmentTime: b.start_time || b.start || 'Now',
           note: b.notes || '',
@@ -77,9 +115,12 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
           note: b.notes || '',
         });
       } else if (status === 'pending') {
+        const parsedCreatedAt = b.created_at ? new Date(b.created_at).getTime() : Date.now();
+        const createdAt = Number.isFinite(parsedCreatedAt) ? parsedCreatedAt : Date.now();
         pending.push({
           ...baseFields,
-          countdown: '2:59',
+          createdAt,
+          countdown: formatPendingCountdown(createdAt),
           statusText: 'Waiting for you to Accept',
           date: b.date || '',
           time: b.start_time || b.start || '',
@@ -87,24 +128,25 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
       }
     });
 
-    if (pending.length > 0) {
-      appointmentsState = [...pending, ...appointmentsState.filter((a) => !pending.some((p) => p.id === a.id))];
-      notify();
-    }
-    if (awaiting.length > 0) {
-      awaitingAppointmentsState = [
-        ...awaiting,
-        ...awaitingAppointmentsState.filter((a) => !awaiting.some((p) => p.id === a.id)),
-      ];
-      notifyAwaiting();
-    }
-    if (ongoing.length > 0) {
-      ongoingAppointmentsState = [
-        ...ongoing,
-        ...ongoingAppointmentsState.filter((a) => !ongoing.some((p) => p.id === a.id)),
-      ];
-      notifyOngoing();
-    }
+    const allLiveIds = new Set(rows.map((r: any) => String(r.id || '')));
+
+    appointmentsState = [
+      ...pending,
+      ...appointmentsState.filter((a) => !allLiveIds.has(a.id)),
+    ];
+    notify();
+
+    awaitingAppointmentsState = [
+      ...awaiting,
+      ...awaitingAppointmentsState.filter((a) => !allLiveIds.has(a.id)),
+    ];
+    notifyAwaiting();
+
+    ongoingAppointmentsState = [
+      ...ongoing,
+      ...ongoingAppointmentsState.filter((a) => !allLiveIds.has(a.id)),
+    ];
+    notifyOngoing();
   } catch {
     // Keep local store intact if offline
   }
@@ -117,6 +159,7 @@ export interface AppointmentItem {
   rating: string;
   price: string;
   numericPrice?: number;
+  createdAt?: number;
   countdown: string;
   statusText: string;
   image: any;
@@ -395,8 +438,10 @@ export const appointmentStore = {
     appointmentsState = appointmentsState.filter((item) => item.id !== id);
     if (appointmentsState.length !== prevCount) {
       notify();
-      getAuthToken()
-        .then((token) => (token ? trendApi.bookings.cancel(id, 'Cancelled by business') : null))
+      getAuthToken('business')
+        .then((token) =>
+          token ? trendApi.bookings.cancel(id, 'Cancelled by business', 'business') : null
+        )
         .catch(() => {});
       return true;
     }
@@ -540,7 +585,12 @@ export const ongoingAppointmentStore = {
     notifyOngoing();
   },
 
-  refreshOngoingAppointments: () => {
+  refreshOngoingAppointments: async () => {
+    const token = await getAuthToken('business');
+    if (token) {
+      await hydrateProviderBookingsFromApi(true);
+      return;
+    }
     ongoingAppointmentsState = [...DEFAULT_ONGOING_APPOINTMENTS];
     notifyOngoing();
   },
@@ -572,7 +622,7 @@ export const ongoingAppointmentStore = {
       paymentMethod: item.paymentMethod || 'transfer',
       appointmentType: item.appointmentType || 'in-person',
       bookedPackage: item.bookedPackage || 'basic',
-      elapsedTime: '1:25:30',
+      elapsedTime: item.elapsedTime || '0:00:00',
       appointmentDate: item.appointmentDate || 'Today',
       appointmentTime: item.appointmentTime || 'Now',
       note: item.note || '',

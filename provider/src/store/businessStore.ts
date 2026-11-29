@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { trendApi, getAuthToken } from '../api/trendApi';
 
 export interface BusinessProfile {
   name: string;
@@ -50,14 +51,27 @@ export const businessStore = {
     return businessState;
   },
 
-  setIsOpen: (isOpen: boolean) => {
+  setIsOpen: (isOpen: boolean, persist = false) => {
     businessState = { ...businessState, isOpen };
     notifyBusiness();
+    if (persist) {
+      getAuthToken('business')
+        .then((token) =>
+          token ? trendApi.business.updateMe({ is_open: isOpen ? 1 : 0 }) : null
+        )
+        .catch(() => {});
+    }
   },
 
   toggleIsOpen: () => {
-    businessState = { ...businessState, isOpen: !businessState.isOpen };
+    const nextIsOpen = !businessState.isOpen;
+    businessState = { ...businessState, isOpen: nextIsOpen };
     notifyBusiness();
+    getAuthToken('business')
+      .then((token) =>
+        token ? trendApi.business.updateMe({ is_open: nextIsOpen ? 1 : 0 }) : null
+      )
+      .catch(() => {});
   },
 
   updateProfile: (partial: Partial<BusinessProfile>) => {

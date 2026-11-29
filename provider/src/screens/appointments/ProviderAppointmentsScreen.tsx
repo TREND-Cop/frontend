@@ -1,6 +1,6 @@
 import { useSafeRouter } from '../../utils/safeNavigation';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Image,
@@ -23,7 +23,12 @@ import {
   ProviderFilterState,
   matchAppointment,
 } from '../../components/ProviderAppointmentFilterModal';
-import { useAppointments } from '../../store/appointmentStore';
+import {
+  useAppointments,
+  hydrateProviderBookingsFromApi,
+  formatPendingCountdown,
+  getPendingRemainingSeconds,
+} from '../../store/appointmentStore';
 
 // ── 1:1 Vector Icons ──────────────────────────────────────────────────────────
 
@@ -120,20 +125,29 @@ interface AppointmentItem {
 export const ProviderAppointmentsScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const safeRouter = useSafeRouter();
-  const { appointments, resetAppointments } = useAppointments();
+  const { appointments } = useAppointments();
   const [searchQuery, setSearchQuery] = useState('');
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<ProviderFilterState | undefined>();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const mountTimeRef = useRef<number>(Date.now());
+  const [nowMs, setNowMs] = useState<number>(Date.now());
 
-  const handleRefresh = () => {
+  // Tick every second so each appointment card displays its own live countdown
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    resetAppointments();
-    setAppliedFilters(undefined);
-    setSearchQuery('');
-    setTimeout(() => {
+    try {
+      await hydrateProviderBookingsFromApi(true);
+    } finally {
       setIsRefreshing(false);
-    }, 800);
+    }
   };
 
   // Calculate active filter count dynamically
@@ -289,7 +303,11 @@ export const ProviderAppointmentsScreen: React.FC = () => {
         {/* ── Appointment Cards List ── */}
         <View style={styles.appointmentsList}>
           {filteredAppointments.length > 0 ? (
-            filteredAppointments.map((item) => (
+            filteredAppointments.map((item) => {
+              const itemCreatedAt = item.createdAt ?? mountTimeRef.current;
+              const liveCountdown = formatPendingCountdown(itemCreatedAt, nowMs);
+              const remainingSecs = getPendingRemainingSeconds(itemCreatedAt, nowMs);
+              return (
               <TouchableOpacity
                 key={item.id}
                 style={styles.cardContainer}
@@ -318,6 +336,8 @@ export const ProviderAppointmentsScreen: React.FC = () => {
                       status: 'request',
                       statusText: item.statusText || 'Waiting for you to Accept',
                       paymentType: item.paymentType || (item.paymentMethod === 'cash' ? 'Cash Payment' : 'Opay (Transfer)'),
+                      createdAt: String(itemCreatedAt),
+                      countdown: String(remainingSecs),
                     },
                   });
                 }}
@@ -325,7 +345,7 @@ export const ProviderAppointmentsScreen: React.FC = () => {
                 {/* Part B: Bottom Orange/Peach Status Banner (Frame 1000006401) */}
                 <View style={styles.bannerFrame}>
                   <View style={styles.bannerContentRow}>
-                    <Text style={styles.bannerCountdownText}>{item.countdown}</Text>
+                    <Text style={styles.bannerCountdownText}>{liveCountdown}</Text>
                     <Text style={styles.bannerStatusText}>{item.statusText}</Text>
                     <ArrowRight02Icon size={16} color="rgba(248, 155, 24, 0.96)" />
                   </View>
@@ -370,7 +390,8 @@ export const ProviderAppointmentsScreen: React.FC = () => {
                   </View>
                 </View>
               </TouchableOpacity>
-            ))
+              );
+            })
           ) : (
             <View style={styles.emptyContainer}>
               {/* Rectangle 304 / 305 (150x150) */}

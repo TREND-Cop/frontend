@@ -28,6 +28,7 @@ import {
   FileText,
   Navigation,
   MessageCircle,
+  Lock,
 } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { ShareIcon } from '../../components/ShareIcon';
@@ -836,6 +837,12 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
             </View>
 
             <View style={styles.ratingGroup}>
+              {!isSkeletonLoading && !salon.isOpen && (
+                <View style={styles.closedStatusPill}>
+                  <Lock size={12} color="#CC2929" strokeWidth={2} />
+                  <Text style={styles.closedStatusPillText}>Closed</Text>
+                </View>
+              )}
               <TextSkeleton loading={isSkeletonLoading} width={45} height={20} borderRadius={6}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Star size={16} fill="#F89B18" color="#F89B18" />
@@ -844,6 +851,15 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
               </TextSkeleton>
             </View>
           </View>
+
+          {!isSkeletonLoading && !salon.isOpen && (
+            <View style={styles.closedNoticeBanner}>
+              <Lock size={14} color="#CC2929" strokeWidth={2} />
+              <Text style={styles.closedNoticeText}>
+                Closed digitally on TREND right now — you can still book ahead for when they reopen.
+              </Text>
+            </View>
+          )}
 
           {/* Row 2: Distance, Operating Hours, Operating Days */}
           <View style={styles.metaRow}>
@@ -1242,6 +1258,45 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     letterSpacing: 0.4,
     color: 'rgba(0, 8, 20, 0.96)',
+  },
+  closedStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    backgroundColor: 'rgba(204, 41, 41, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(204, 41, 41, 0.25)',
+  },
+  closedStatusPillText: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontWeight: '400',
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.5,
+    color: '#CC2929',
+  },
+  closedNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(204, 41, 41, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(204, 41, 41, 0.18)',
+  },
+  closedNoticeText: {
+    flex: 1,
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontWeight: '400',
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.5,
+    color: '#CC2929',
   },
 
   // Salon Operating Days and Distance

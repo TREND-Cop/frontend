@@ -10,6 +10,7 @@ export interface LiveBackendService {
   business_address?: string;
   business_city?: string;
   business_photos?: string[];
+  business_is_open?: boolean;
   category?: string;
   name: string;
   description?: string;
@@ -85,6 +86,10 @@ function normalizeServiceRow(row: any): LiveBackendService {
     business_address: row.business_address || row.address || '',
     business_city: row.business_city || row.city || '',
     business_photos: businessPhotos,
+    business_is_open:
+      row.business_is_open === undefined
+        ? true
+        : row.business_is_open !== false && row.business_is_open !== 0,
     category: row.category || 'Hair',
     name: row.name || 'Service',
     description: row.description || '',
@@ -158,7 +163,7 @@ export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[]
       reviews: bizServices.length * 12,
       distance: '2.5 km',
       numericDistance: 2.5,
-      isOpen: true,
+      isOpen: first.business_is_open !== false,
       location,
       time: '9am - 6pm',
       workDays: 'Monday - Saturday',

@@ -25,7 +25,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     stepNumber: 1,
     targetId: 'business_status_switch',
     title: 'Open & Close Button',
-    body: "The switch above controls your business status if its OPEN for client to book appointments or CLOSED. this means if its clicked on OPEN then your business is OPEN physically for appointments. See how it works by clicking the “How it works” Button.",
+    body: "The switch above controls whether your salon is OPEN digitally on TREND for clients to book appointments or CLOSED. Clients can still see your page when closed, so toggle OPEN whenever you're online to receive appointments. See how it works by clicking the “How it works” Button.",
     buttonLabel: 'Next',
     icon: null,
   },
@@ -116,9 +116,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
  * Connects to the business intro video asset.
  */
 export const OWNER_TUTORIAL_VIDEOS: Record<number, any> = {
-  1: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
-  2: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
-  3: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
+  1: require('../../assets/videos/owner_tutorial_step1_open_close.mp4'),
+  2: require('../../assets/videos/owner_tutorial_step2_appointments.mp4'),
+  3: require('../../assets/videos/owner_tutorial_step3_in_progress.mp4'),
   4: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
   5: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
   6: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),

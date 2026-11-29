@@ -9,7 +9,7 @@ import { useStaffLoginStore } from '../context/StaffLoginContext';
 import { useStaffReviews } from '../context/StaffReviewsContext';
 import { useStaffStatistics } from '../context/StaffStatisticsContext';
 import { useStaffWorkPhotos } from '../context/StaffWorkPhotosContext';
-import { useBusinessStore } from '../store/businessStore';
+import { businessStore, useBusinessStore } from '../store/businessStore';
 import { StaffDashboardData } from '../types/staffDashboard';
 import { trendApi, getAuthToken } from '../api/trendApi';
 
@@ -51,6 +51,9 @@ export function useStaffDashboardData(isScreenFocused: boolean = true) {
         const me = meRes.ok ? meRes.data : null;
         const stats = statsRes.ok ? statsRes.data : null;
         const rawAddr = [me?.business_address, me?.business_city].filter(Boolean).join(', ');
+        if (me?.business_is_open !== undefined) {
+          businessStore.setIsOpen(me.business_is_open !== false && me.business_is_open !== 0);
+        }
         setLiveMeta({
           businessName: me?.business_name || undefined,
           address: rawAddr || undefined,

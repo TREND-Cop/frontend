@@ -656,10 +656,10 @@ export const ProviderDashboardScreen: React.FC = () => {
                   />
                 }
                 badge={
-                  !isSpotlightTarget('appointments_card') ? (
+                  !isSpotlightTarget('appointments_card') && pendingAppointmentsCount > 0 ? (
                     <View style={styles.notificationBadge} pointerEvents="none">
                       <Text style={styles.notificationBadgeText}>
-                        {business.notificationBadgeCount || pendingAppointmentsCount + ongoingAppointmentsCount}
+                        {pendingAppointmentsCount}
                       </Text>
                     </View>
                   ) : null

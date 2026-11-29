@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   View,
   Text,
@@ -25,6 +26,7 @@ import {
 import {
   useOngoingAppointments,
   OngoingAppointmentItem,
+  hydrateProviderBookingsFromApi,
 } from '../../store/appointmentStore';
 
 // ── 1:1 Vector Icons ──────────────────────────────────────────────────────────
@@ -255,15 +257,23 @@ export function ProviderOngoingAppointmentsScreen() {
     return result;
   }, [ongoingAppointments, searchQuery, appliedFilters]);
 
-  // Handle Refresh Action (Empty state refresh -> restore original services)
-  const handleRefresh = () => {
+  // Re-hydrate live ongoing appointments whenever screen gains focus (reflects Staff start/complete updates)
+  useFocusEffect(
+    useCallback(() => {
+      hydrateProviderBookingsFromApi(true).catch(() => {});
+    }, [])
+  );
+
+  // Handle Refresh Action (re-fetches live ongoing appointments from backend)
+  const handleRefresh = async () => {
     setIsRefreshing(true);
     setSearchQuery('');
     setAppliedFilters(null);
-    refreshOngoingAppointments();
-    setTimeout(() => {
+    try {
+      await refreshOngoingAppointments();
+    } finally {
       setIsRefreshing(false);
-    }, 800);
+    }
   };
 
   const isEmpty = filteredAppointments.length === 0;

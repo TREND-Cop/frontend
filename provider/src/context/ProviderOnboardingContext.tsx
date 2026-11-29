@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { trendApi, getAuthToken } from '../api/trendApi';
+import { businessStore } from '../store/businessStore';
 
 export const HAS_SEEN_TUTORIAL_KEY = '@trend_provider_has_seen_tutorial';
 
@@ -180,6 +181,13 @@ export const ProviderOnboardingProvider: React.FC<{ children: React.ReactNode }>
               state: biz.city || prev.state,
             }));
           }
+          businessStore.updateProfile({
+            ...(biz.name ? { name: biz.name } : {}),
+            ...(biz.address ? { address: biz.address } : {}),
+            ...(biz.is_open !== undefined
+              ? { isOpen: biz.is_open !== false && biz.is_open !== 0 }
+              : {}),
+          });
         }
         if (active && payoutRes.ok && payoutRes.data) {
           const p = payoutRes.data.payout || payoutRes.data;
