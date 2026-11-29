@@ -8,14 +8,12 @@ import {
   StatusBar,
   AppState,
   Image,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Path } from 'react-native-svg';
 import { triggerLightHaptic } from '../../utils/haptics';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
 const FONT_REGULAR = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular';
@@ -119,7 +117,8 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
   videoSources,
   defaultVideoSource,
 }) => {
-  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideViewport = windowWidth > 520;
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -278,14 +277,20 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
           <View style={styles.headerRightPlaceholder} />
         </View>
 
-        {/* ── Video Frame Container: Sits perfectly in marked area ── */}
+        {/* ── Video Frame Container: Sits perfectly edge-to-edge in marked area ── */}
         <View style={styles.videoArea}>
-          <View style={styles.videoFrame}>
+          <View
+            style={[
+              styles.videoFrame,
+              isWideViewport && styles.videoFrameDesktop,
+            ]}
+          >
             {videoSource ? (
               <VideoView
                 style={styles.videoPlayer}
                 player={player}
-                contentFit="cover"
+                contentFit="fill"
+                playsInline={true}
                 nativeControls={false}
               />
             ) : (
@@ -314,6 +319,7 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
               activeOpacity={videoSource ? 0.8 : 1}
               style={[
                 styles.centerPlayButton,
+                isPlaying && styles.centerPlayButtonPlaying,
                 !videoSource && styles.centerPlayButtonInert,
               ]}
               onPress={togglePlayPause}
@@ -408,6 +414,8 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     backgroundColor: '#000814',
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
   },
   videoFrame: {
@@ -420,8 +428,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  videoFrameDesktop: {
+    maxWidth: 430,
+  },
   videoPlayer: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
   },
   videoPlaceholder: {
     ...StyleSheet.absoluteFill,
@@ -429,8 +446,8 @@ const styles = StyleSheet.create({
   },
   counterPill: {
     position: 'absolute',
-    top: 20,
-    right: 20,
+    top: 12,
+    right: 12,
     height: 28,
     paddingHorizontal: 14,
     borderRadius: 100,
@@ -462,6 +479,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0, 8, 20, 0.4)',
     zIndex: 2,
+  },
+  centerPlayButtonPlaying: {
+    opacity: 0.35,
   },
   centerPlayButtonInert: {
     opacity: 0.7,
@@ -507,8 +527,9 @@ const styles = StyleSheet.create({
   // ── Progress Bar ──────────────────────────────────────────────────────────
   progressContainer: {
     width: '100%',
-    paddingHorizontal: 24,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 20,
     gap: 6,
   },
   timeRow: {

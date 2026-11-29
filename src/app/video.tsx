@@ -325,8 +325,9 @@ export default function VideoScreen() {
         {player && safeSource ? (
           <VideoView
             player={player}
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
             contentFit="cover"
+            playsInline={true}
             nativeControls={false}
           />
         ) : (
