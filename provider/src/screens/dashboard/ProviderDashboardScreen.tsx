@@ -384,6 +384,7 @@ export const ProviderDashboardScreen: React.FC = () => {
     openVideo,
     closeVideo,
     finishTour,
+    skipTour,
     handleCloseCompletion,
     isSpotlightTarget,
     registerScrollView,
@@ -1042,6 +1043,7 @@ export const ProviderDashboardScreen: React.FC = () => {
       <WelcomeCard
         visible={phase === 'welcome'}
         onGetStarted={handleGetStarted}
+        onSkip={skipTour}
       />
 
       {/* ── Completion Card Overlay & Confetti (Reuses WelcomeCard with transparent backdrop & close X) ── */}
@@ -1057,7 +1059,7 @@ export const ProviderDashboardScreen: React.FC = () => {
       />
 
       {/* ── 11-Step Spotlight Tour & Tooltip Bubble ── */}
-      <SpotlightOverlay />
+      <SpotlightOverlay onSkipTour={skipTour} />
 
       {/* ── 'How it works' Video Screen Modal (1:1 with Staff & Figma) ── */}
       <TutorialVideoModal
@@ -1065,6 +1067,7 @@ export const ProviderDashboardScreen: React.FC = () => {
         step={currentStep}
         onBack={closeVideo}
         onNext={handleNextStep}
+        onSkip={skipTour}
         totalSteps={TUTORIAL_STEPS.length}
         videoSources={OWNER_TUTORIAL_VIDEOS}
       />

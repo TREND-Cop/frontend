@@ -721,6 +721,7 @@ function StaffHomeScreenContent() {
       <WelcomeCard
         visible={phase === 'welcome'}
         onGetStarted={handleGetStarted}
+        onSkip={handleCloseCompletion}
         title="Welcome to Trend for Staff"
         subtitle="Let's get you set up on how it works"
         buttonText="Get started"
@@ -749,6 +750,7 @@ function StaffHomeScreenContent() {
         onPrevStep={handlePrevStep}
         onOpenVideo={openVideo}
         onNextStep={handleNextStep}
+        onSkipTour={handleCloseCompletion}
       />
 
       {/* ── 'How it works' Video Screen Modal ── */}
@@ -757,6 +759,7 @@ function StaffHomeScreenContent() {
         step={currentStep}
         onBack={closeVideo}
         onNext={handleNextStep}
+        onSkip={handleCloseCompletion}
         totalSteps={9}
       />
     </View>

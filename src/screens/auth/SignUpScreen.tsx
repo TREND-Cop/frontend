@@ -19,7 +19,7 @@ import { useSafeRouter } from '../../utils/safeNavigation';
 import { Check, ChevronDown, X, Eye, EyeOff } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { SearchablePicker } from '../../components/SearchablePicker';
-import { setPendingAuthDraft, clearAuthToken } from '../../api/trendApi';
+import { setPendingAuthDraft, clearAuthToken, trendApi } from '../../api/trendApi';
 import { signInWithGoogle, consumeGoogleRedirectResult } from '../../api/firebaseAuth';
 import { isPhoneValid, isPasswordValid } from '../../constants/validation';
 import { useUserContext } from '../../store/UserContext';
@@ -89,6 +89,7 @@ export const SignUpScreen = ({ navigation }: { navigation?: any }) => {
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   useEffect(() => {
@@ -138,21 +139,35 @@ export const SignUpScreen = ({ navigation }: { navigation?: any }) => {
   const { updateProfile } = useUserContext();
 
   const handleSignUp = useCallback(async () => {
-    if (!formValid) return;
+    if (!formValid || isSubmitting) return;
 
+    const cleanDigits = phone.replace(/^0+/, '').replace(/\s+/g, '');
+    const normalizedPhone = `${selectedCountry.code}${cleanDigits}`;
     const formattedPhone = `${selectedCountry.code} ${phone}`;
     setPhoneError(null);
     setPasswordError(null);
+    setIsSubmitting(true);
 
-    setPendingAuthDraft({
-      phone: `${selectedCountry.code}${phone}`,
-      password,
-    });
+    try {
+      const existsRes = await trendApi.auth.checkExists({ phone: normalizedPhone });
+      if (existsRes.ok && existsRes.data?.exists) {
+        setPhoneTouched(true);
+        setPhoneError(existsRes.data.message || 'Account already exists, please login');
+        return;
+      }
 
-    await updateProfile({ phone: formattedPhone, signupMethod: 'phone' });
+      setPendingAuthDraft({
+        phone: normalizedPhone,
+        password,
+      });
 
-    safeRouter.push('/user-location');
-  }, [formValid, selectedCountry, phone, password, updateProfile, safeRouter]);
+      await updateProfile({ phone: formattedPhone, signupMethod: 'phone' });
+
+      safeRouter.push('/user-location');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [formValid, isSubmitting, selectedCountry, phone, password, updateProfile, safeRouter]);
 
   const handleSkip = useCallback(async () => {
     try {
@@ -307,7 +322,23 @@ export const SignUpScreen = ({ navigation }: { navigation?: any }) => {
               )}
             </View>
             {phoneTouched && phoneError && (
-              <Text style={styles.errorText}>{phoneError}</Text>
+              phoneError.toLowerCase().includes('already exists') ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Text style={styles.errorText}>Account already exists, please </Text>
+                  <TouchableOpacity activeOpacity={0.7} onPress={() => safeRouter.push('/sign-in')}>
+                    <Text
+                      style={[
+                        styles.errorText,
+                        { color: 'rgba(26, 130, 255, 0.96)', textDecorationLine: 'underline' },
+                      ]}
+                    >
+                      login
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <Text style={styles.errorText}>{phoneError}</Text>
+              )
             )}
           </View>
 
@@ -367,17 +398,21 @@ export const SignUpScreen = ({ navigation }: { navigation?: any }) => {
             ]}
             onPress={handleSignUp}
             activeOpacity={0.85}
-            disabled={!formValid}
+            disabled={!formValid || isSubmitting}
           >
-            <Text
-              style={[
-                styles.actionButtonText,
-                isWeb ? styles.actionButtonTextWeb : null,
-                !formValid ? styles.actionButtonTextDisabled : null,
-              ]}
-            >
-              {isWeb ? 'Sign up' : 'Sign Up'}
-            </Text>
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  isWeb ? styles.actionButtonTextWeb : null,
+                  !formValid ? styles.actionButtonTextDisabled : null,
+                ]}
+              >
+                {isWeb ? 'Sign up' : 'Sign Up'}
+              </Text>
+            )}
           </TouchableOpacity>
 
           {/* ── Guest Button (Figma: 360x48px, top 499px, radius 24px, rgba(247, 247, 247, 0.96)) ── */}

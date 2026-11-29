@@ -256,6 +256,13 @@ export const trendApi = {
       return res;
     },
 
+    checkExists: (payload: { phone?: string; email?: string }) =>
+      apiRequest<{ exists: boolean; field?: string; message?: string }>('/api/auth/check-exists', {
+        method: 'POST',
+        auth: false,
+        body: payload,
+      }),
+
     login: async (payload: { identifier: string; password: string }) => {
       const res = await apiRequest<any>('/api/auth/login', {
         method: 'POST',

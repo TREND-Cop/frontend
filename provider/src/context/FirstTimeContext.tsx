@@ -70,6 +70,7 @@ interface FirstTimeContextType {
   openVideo: () => void;
   closeVideo: () => void;
   finishTour: () => void;
+  skipTour: () => void;
   handleCloseCompletion: () => void;
   onTourFinished: () => void;
   registerTarget: (id: string, ref: any, borderRadius?: number) => void;
@@ -708,6 +709,10 @@ export const FirstTimeProvider: React.FC<{ children: React.ReactNode }> = ({
     setPhase('done');
   }, [scrollToTarget, setHasSeenFirstTime]);
 
+  const skipTour = useCallback(() => {
+    handleCloseCompletion();
+  }, [handleCloseCompletion]);
+
   const triggerConnectPrompt = useCallback(() => {
     setPhase('connectPrompt');
   }, []);
@@ -831,6 +836,7 @@ export const FirstTimeProvider: React.FC<{ children: React.ReactNode }> = ({
         openVideo,
         closeVideo,
         finishTour,
+        skipTour,
         handleCloseCompletion,
         onTourFinished,
         registerTarget,

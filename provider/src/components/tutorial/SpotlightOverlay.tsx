@@ -256,6 +256,7 @@ export interface SpotlightOverlayProps {
   onPrevStep?: () => void;
   onOpenVideo?: () => void;
   onNextStep?: () => void;
+  onSkipTour?: () => void;
 }
 
 export const SpotlightOverlay: React.FC<SpotlightOverlayProps> = ({
@@ -268,6 +269,7 @@ export const SpotlightOverlay: React.FC<SpotlightOverlayProps> = ({
   onPrevStep,
   onOpenVideo,
   onNextStep,
+  onSkipTour,
 }) => {
   const ownerContext = useOptionalFirstTime();
   const isStaff = variant === 'staff';
@@ -279,6 +281,7 @@ export const SpotlightOverlay: React.FC<SpotlightOverlayProps> = ({
   const handleNextStep = isStaff ? onNextStep : ownerContext?.handleNextStep;
   const handlePrevStep = isStaff ? onPrevStep : ownerContext?.handlePrevStep;
   const handleOpenVideo = isStaff ? onOpenVideo : ownerContext?.openVideo;
+  const handleSkipTour = isStaff ? onSkipTour : (onSkipTour ?? ownerContext?.skipTour);
   const numSteps = isStaff ? totalSteps : (ownerContext?.totalSteps ?? TUTORIAL_STEPS.length);
   const scrollOffsetY = isStaff ? 0 : (ownerContext?.scrollOffsetY ?? 0);
   const { business } = useBusinessStore();
@@ -637,6 +640,32 @@ export const SpotlightOverlay: React.FC<SpotlightOverlayProps> = ({
           </TouchableOpacity>
         </View>
       </Animated.View>
+
+      {/* ── Top-Right Visible Skip Button (Matches Client Onboarding Skip Pill) ── */}
+      {handleSkipTour && (() => {
+        const skipTop = Math.max(insets.top + 12, 16);
+        const overlapsTopRightTarget = Boolean(
+          target &&
+          target.y < insets.top + 80 &&
+          target.x + target.width > windowWidth - 130
+        );
+        return (
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleSkipTour}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel="Skip tutorial"
+            style={[
+              styles.skipButton,
+              { top: skipTop },
+              overlapsTopRightTarget ? styles.skipButtonLeft : styles.skipButtonRight,
+            ]}
+          >
+            <Text style={styles.skipButtonText}>Skip</Text>
+          </TouchableOpacity>
+        );
+      })()}
     </View>
   );
 };
@@ -810,6 +839,39 @@ const styles = StyleSheet.create({
   actionButtonText: {
     ...typography.button,
     color: '#000814',
+    includeFontPadding: false,
+  },
+  skipButton: {
+    position: 'absolute',
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0, 8, 20, 0.58)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10005,
+    elevation: 30,
+  },
+  skipButtonRight: {
+    right: 16,
+  },
+  skipButtonLeft: {
+    left: 16,
+  },
+  skipButtonText: {
+    fontFamily: Platform.select({
+      ios: 'SF Pro',
+      android: 'DMSans_500Medium',
+      web: 'DMSans_500Medium, sans-serif',
+      default: 'DMSans_500Medium',
+    }),
+    ...(Platform.OS === 'web' ? { fontWeight: '400' as const } : { fontWeight: '500' as const }),
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: 0.2,
+    color: '#FFFFFF',
     includeFontPadding: false,
   },
 });

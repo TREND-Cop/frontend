@@ -292,6 +292,13 @@ export const trendApi = {
   health: () => apiRequest<{ ok: boolean; time?: string }>('/api/health', { auth: false }),
 
   auth: {
+    checkExists: (payload: { phone?: string; email?: string }) =>
+      apiRequest<{ exists: boolean; field?: string; message?: string }>('/api/auth/check-exists', {
+        method: 'POST',
+        auth: false,
+        body: payload,
+      }),
+
     register: async (payload: {
       role?: 'business' | 'client';
       name: string;

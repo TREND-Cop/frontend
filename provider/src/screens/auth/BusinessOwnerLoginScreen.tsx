@@ -314,8 +314,8 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: Math.max(insets.top + 39, 83),
-              paddingBottom: Math.max(insets.bottom + 16, 32),
+              paddingTop: Platform.OS === 'web' ? 32 : Math.max(insets.top + 20, 48),
+              paddingBottom: Math.max(insets.bottom + 20, 34),
             },
           ]}
           showsVerticalScrollIndicator={false}
@@ -613,10 +613,10 @@ const styles = StyleSheet.create({
 
   /* ── Header ── */
   header: {
-    width: 358,
-    height: 96,
+    width: '100%',
+    maxWidth: 358,
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
     marginBottom: 40,
   },
 

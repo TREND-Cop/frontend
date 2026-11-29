@@ -125,6 +125,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   // Keyboard awareness
@@ -172,8 +173,9 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
     });
   }, []);
 
-  // ── Submission Handler (Validate on press, as specified) ──
+  // ── Submission Handler (Validate on press + live duplicate-account check on Step 1) ──
   const handleCreateAccountPress = useCallback(async () => {
+    if (isSubmitting) return;
     setHasAttemptedSubmit(true);
     let hasError = false;
 
@@ -182,8 +184,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
       setPhoneError('Please enter a valid phone number');
       hasError = true;
     } else if (checkPhoneExists(phone)) {
-      // Figma Frame 5: "Number already exist"
-      setPhoneError('Number already exist');
+      setPhoneError('Account already exists, please login');
       hasError = true;
     } else {
       setPhoneError(null);
@@ -202,30 +203,44 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
       return;
     }
 
-    // Reset any previous tutorial state for this new registration
+    const fullPhone = `${selectedCountry.code}${phone.replace(/^0+/, '').replace(/\s+/g, '')}`;
+
+    // Verify against live backend immediately after inputting credentials so duplicates never reach Step 4
+    setIsSubmitting(true);
     try {
-      await saveToStorage(STORAGE_KEYS.PROVIDER_HAS_COMPLETED_TUTORIAL, false);
-      await removeFromStorage(STORAGE_KEYS.PROVIDER_HAS_COMPLETED_TUTORIAL);
-      await removeFromStorage(STORAGE_KEYS.PROVIDER_TUTORIAL_COMPLETED_AT);
-      await removeFromStorage(STORAGE_KEYS.PROVIDER_PAYOUT_MODAL_DISMISSED);
-      await removeFromStorage(HAS_SEEN_TUTORIAL_KEY);
-    } catch {}
+      const existsRes = await trendApi.auth.checkExists({ phone: fullPhone });
+      if (existsRes.ok && existsRes.data?.exists) {
+        setPhoneError(existsRes.data.message || 'Account already exists, please login');
+        return;
+      }
 
-    // Call backend registration draft store (strip leading 0 so E.164 matches login)
-    await onCreateAccount({
-      phone: `${selectedCountry.code}${phone.replace(/^0+/, '')}`,
-      password,
-    });
+      // Reset any previous tutorial state for this new registration
+      try {
+        await saveToStorage(STORAGE_KEYS.PROVIDER_HAS_COMPLETED_TUTORIAL, false);
+        await removeFromStorage(STORAGE_KEYS.PROVIDER_HAS_COMPLETED_TUTORIAL);
+        await removeFromStorage(STORAGE_KEYS.PROVIDER_TUTORIAL_COMPLETED_AT);
+        await removeFromStorage(STORAGE_KEYS.PROVIDER_PAYOUT_MODAL_DISMISSED);
+        await removeFromStorage(HAS_SEEN_TUTORIAL_KEY);
+      } catch {}
 
-    if (onSuccess) {
-      onSuccess({ phone, countryCode: selectedCountry.code });
-    } else {
-      safeRouter.push({
-        pathname: '/business-owner-profile' as any,
-        params: { phone, countryCode: selectedCountry.code },
+      // Save registration draft store (strip leading 0 so E.164 matches login)
+      await onCreateAccount({
+        phone: fullPhone,
+        password,
       });
+
+      if (onSuccess) {
+        onSuccess({ phone, countryCode: selectedCountry.code });
+      } else {
+        safeRouter.push({
+          pathname: '/business-owner-profile' as any,
+          params: { phone, countryCode: selectedCountry.code },
+        });
+      }
+    } finally {
+      setIsSubmitting(false);
     }
-  }, [phone, password, selectedCountry, onCreateAccount, onSuccess, safeRouter]);
+  }, [isSubmitting, phone, password, selectedCountry, onCreateAccount, onSuccess, safeRouter]);
 
   const handleLoginPress = () => {
     if (onNavigateLogin) {
@@ -380,9 +395,18 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
                 )}
               </View>
 
-              {/* Number Error Helper Text ("Number already exist") */}
+              {/* Number Error Helper Text */}
               {phoneError && (
-                <Text style={styles.errorHelperText}>{phoneError}</Text>
+                phoneError.toLowerCase().includes('already exists') ? (
+                  <View style={styles.errorWithActionRow}>
+                    <Text style={styles.errorHelperText}>Account already exists, please </Text>
+                    <TouchableOpacity activeOpacity={0.7} onPress={handleLoginPress}>
+                      <Text style={styles.inlineLoginErrorLink}>login</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <Text style={styles.errorHelperText}>{phoneError}</Text>
+                )
               )}
             </View>
 
@@ -450,10 +474,15 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
           {/* ── Create account Action Button (358px x 48px, radius 24px) ── */}
           <TouchableOpacity
             activeOpacity={0.85}
-            style={styles.createAccountButton}
+            disabled={isSubmitting}
+            style={[styles.createAccountButton, isSubmitting && { opacity: 0.78 }]}
             onPress={handleCreateAccountPress}
           >
-            <Text style={styles.createAccountButtonText}>Create account</Text>
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.createAccountButtonText}>Create account</Text>
+            )}
           </TouchableOpacity>
 
           {/* ── "Sign up with" Divider Row (312px x 20px, gap: 16px) ── */}
@@ -719,11 +748,26 @@ const styles = StyleSheet.create({
   errorHelperText: {
     fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
     fontWeight: '400',
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 14,
+    lineHeight: 20,
     color: '#CC2929',
     includeFontPadding: false,
     paddingHorizontal: 4,
+  },
+  errorWithActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    paddingHorizontal: 4,
+  },
+  inlineLoginErrorLink: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
+    fontWeight: '500',
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(26, 130, 255, 0.96)',
+    textDecorationLine: 'underline',
+    includeFontPadding: false,
   },
 
   /* ── Action Button ("Create account") ── */

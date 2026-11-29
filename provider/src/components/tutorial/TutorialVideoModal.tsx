@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -126,6 +127,7 @@ export interface TutorialVideoModalProps {
   step: TutorialStepLike | null;
   onBack: () => void;
   onNext?: () => void;
+  onSkip?: () => void;
   totalSteps?: number;
   isTour?: boolean;
   customTitle?: string;
@@ -138,6 +140,7 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
   step,
   onBack,
   onNext,
+  onSkip,
   totalSteps = 11,
   isTour = true,
   customTitle,
@@ -155,6 +158,7 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
   const [videoAspect, setVideoAspect] = useState<number>(DEFAULT_VIDEO_ASPECT);
   const [progressBarWidth, setProgressBarWidth] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
@@ -168,10 +172,23 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     return defaultVideoSource ?? null;
   }, [videoSources, stepNumber, defaultVideoSource]);
 
+  const nextRawVideoSource = useMemo(() => {
+    if (!isTour || isFinalStep) return null;
+    if (videoSources && videoSources[stepNumber + 1] !== undefined) {
+      return videoSources[stepNumber + 1];
+    }
+    return null;
+  }, [isTour, isFinalStep, videoSources, stepNumber]);
+
   const webVideoUri = useMemo(() => {
     if (Platform.OS !== 'web') return null;
     return resolveWebVideoUri(rawVideoSource);
   }, [rawVideoSource]);
+
+  const nextWebVideoUri = useMemo(() => {
+    if (Platform.OS !== 'web') return null;
+    return resolveWebVideoUri(nextRawVideoSource);
+  }, [nextRawVideoSource]);
 
   const nativeVideoSource = useMemo(() => {
     if (Platform.OS === 'web' || !rawVideoSource || !visible) return null;
@@ -209,10 +226,35 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     setCurrentTime(0);
     setDuration(0);
     setVideoAspect(DEFAULT_VIDEO_ASPECT);
+    setIsBuffering(Boolean(hasVideo));
     if (!visible) {
       setIsPlaying(false);
     }
-  }, [stepNumber, visible]);
+  }, [stepNumber, visible, hasVideo]);
+
+  // Preload active step while user reads Spotlight tooltip, and preload next step while watching
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const targetUri = visible ? nextWebVideoUri : (step ? webVideoUri : null);
+    if (!targetUri) return;
+
+    const preloader = document.createElement('video');
+    preloader.preload = 'auto';
+    preloader.muted = true;
+    preloader.playsInline = true;
+    preloader.src = targetUri;
+    preloader.style.display = 'none';
+    document.body.appendChild(preloader);
+
+    return () => {
+      try {
+        preloader.pause();
+        preloader.removeAttribute('src');
+        preloader.load();
+        preloader.remove();
+      } catch {}
+    };
+  }, [visible, step, webVideoUri, nextWebVideoUri]);
 
   // Web HTML5 <video> playback lifecycle
   useEffect(() => {
@@ -227,11 +269,12 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
       return;
     }
     try {
-      el.currentTime = 0;
       const playPromise = el.play();
       if (playPromise && typeof playPromise.then === 'function') {
         playPromise
-          .then(() => setIsPlaying(true))
+          .then(() => {
+            setIsPlaying(true);
+          })
           .catch(() => {
             // Browser blocked unmuted autoplay: paint frame 1 cleanly and show Play button
             setIsPlaying(false);
@@ -264,9 +307,11 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
         }
         if (player.duration !== undefined && player.duration > 0) {
           setDuration(player.duration);
+          setIsBuffering(false);
         }
         if (player.playing !== undefined && player.playing !== isPlaying) {
           setIsPlaying(player.playing);
+          if (player.playing) setIsBuffering(false);
         }
       } catch {}
     }, 250);
@@ -420,6 +465,12 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     onNext?.();
   };
 
+  const handleSkipPress = () => {
+    triggerLightHaptic();
+    pauseAll();
+    onSkip?.();
+  };
+
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
 
   return (
@@ -468,6 +519,16 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
                   preload: 'auto',
                   loop: true,
                   controls: false,
+                  onLoadStart: () => setIsBuffering(true),
+                  onLoadedData: () => setIsBuffering(false),
+                  onCanPlay: () => setIsBuffering(false),
+                  onCanPlayThrough: () => setIsBuffering(false),
+                  onWaiting: () => setIsBuffering(true),
+                  onStalled: () => setIsBuffering(true),
+                  onPlaying: () => {
+                    setIsBuffering(false);
+                    setIsPlaying(true);
+                  },
                   onLoadedMetadata: (e: any) => {
                     const v = e?.currentTarget;
                     if (v) {
@@ -490,6 +551,9 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
                       setCurrentTime(v.currentTime || 0);
                       if (Number.isFinite(v.duration) && v.duration > 0) {
                         setDuration(v.duration);
+                      }
+                      if (v.readyState >= 3) {
+                        setIsBuffering(false);
                       }
                     }
                   },
@@ -528,8 +592,16 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
               onPress={togglePlayPause}
             />
 
-            {/* Center Play overlay only shown while paused so nothing blocks the video during playback */}
-            {!isPlaying && (
+            {/* Buffering spinner overlay so video never appears blank while loading */}
+            {isBuffering && hasVideo && (
+              <View style={styles.bufferingOverlay} pointerEvents="none">
+                <ActivityIndicator size="large" color="#FFFFFF" />
+                <Text style={styles.bufferingText}>Loading video...</Text>
+              </View>
+            )}
+
+            {/* Center Play overlay only shown while paused (and not buffering) */}
+            {!isPlaying && !isBuffering && (
               <TouchableOpacity
                 activeOpacity={hasVideo ? 0.85 : 1}
                 style={[
@@ -570,14 +642,28 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
           </TouchableOpacity>
 
           <View style={styles.controlsRow}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={styles.miniPlayButton}
-              onPress={togglePlayPause}
-              accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-            >
-              {isPlaying ? <PauseSymbol small /> : <PlaySymbol small />}
-            </TouchableOpacity>
+            <View style={styles.leftControlsGroup}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={styles.miniPlayButton}
+                onPress={togglePlayPause}
+                accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+              >
+                {isPlaying ? <PauseSymbol small /> : <PlaySymbol small />}
+              </TouchableOpacity>
+
+              {isTour && onSkip && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={styles.skipTourButton}
+                  onPress={handleSkipPress}
+                  accessibilityRole="button"
+                  accessibilityLabel="Skip tutorial"
+                >
+                  <Text style={styles.skipTourText}>Skip</Text>
+                </TouchableOpacity>
+              )}
+            </View>
 
             {isTour && onNext ? (
               <TouchableOpacity
@@ -714,6 +800,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 8, 20, 0.58)',
     zIndex: 2,
   },
+  bufferingOverlay: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 8, 20, 0.55)',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 16,
+    gap: 8,
+    zIndex: 3,
+  },
+  bufferingText: {
+    fontFamily: FONT_REGULAR,
+    fontWeight: '400',
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.4,
+    color: 'rgba(255, 255, 255, 0.9)',
+  },
   centerPlayButtonInert: {
     opacity: 0.65,
   },
@@ -778,6 +883,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 6,
+  },
+  leftControlsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  skipTourButton: {
+    height: 42,
+    paddingHorizontal: 16,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipTourText: {
+    fontFamily: FONT_BUTTON,
+    fontWeight: '500',
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: 0.15,
+    color: '#FFFFFF',
   },
   miniPlayButton: {
     width: 42,

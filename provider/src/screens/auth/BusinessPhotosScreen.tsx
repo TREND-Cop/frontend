@@ -435,9 +435,14 @@ export const BusinessPhotosScreen: React.FC = () => {
         });
 
         if (!regRes.ok) {
+          const isDup =
+            regRes.status === 409 ||
+            String(regRes.error || '').toLowerCase().includes('already exists');
           setErrors((prev) => ({
             ...prev,
-            photos: regRes.error || 'Could not create business account. Please try again.',
+            photos: isDup
+              ? 'Account already exists, please login'
+              : regRes.error || 'Could not create business account. Please try again.',
           }));
           return;
         }

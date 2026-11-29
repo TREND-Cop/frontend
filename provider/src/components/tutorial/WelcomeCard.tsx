@@ -12,6 +12,7 @@ import {
   AccessibilityInfo,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ConfettiBurst } from './ConfettiBurst';
 import { PartyPoppers } from './PartyPopper';
@@ -42,6 +43,7 @@ export interface WelcomeCardProps {
   buttonText?: string;
   showCloseButton?: boolean;
   onClose?: () => void;
+  onSkip?: () => void;
   hideActionButton?: boolean;
   cardHeight?: number;
   transparentBackdrop?: boolean;
@@ -55,10 +57,12 @@ export const WelcomeCard: React.FC<WelcomeCardProps> = ({
   buttonText,
   showCloseButton = false,
   onClose,
+  onSkip,
   hideActionButton = false,
   cardHeight,
   transparentBackdrop = false,
 }) => {
+  const insets = useSafeAreaInsets();
   const [isExiting, setIsExiting] = useState(false);
   const [isConfettiActive, setIsConfettiActive] = useState(true);
 
@@ -289,6 +293,20 @@ export const WelcomeCard: React.FC<WelcomeCardProps> = ({
         ]}
       />
 
+      {/* ── Top-Right Visible Skip Button (Matches Client Onboarding Skip Pill) ── */}
+      {onSkip && !showCloseButton && (
+        <TouchableOpacity
+          activeOpacity={0.78}
+          onPress={onSkip}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel="Skip tutorial"
+          style={[styles.skipButton, { top: Math.max(insets.top + 12, 16) }]}
+        >
+          <Text style={styles.skipButtonText}>Skip</Text>
+        </TouchableOpacity>
+      )}
+
       {/* ── Party Poppers / Cannons at Tab Bar Ends ── */}
       {isConfettiActive && !isExiting && (
         <PartyPoppers
@@ -415,6 +433,34 @@ const styles = StyleSheet.create({
   rootWrapper: {
     ...StyleSheet.absoluteFill,
     zIndex: 9990,
+  },
+  skipButton: {
+    position: 'absolute',
+    right: 16,
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0, 8, 20, 0.58)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10005,
+    elevation: 35,
+  },
+  skipButtonText: {
+    fontFamily: Platform.select({
+      ios: 'SF Pro',
+      android: 'DMSans_500Medium',
+      web: 'DMSans_500Medium, sans-serif',
+      default: 'DMSans_500Medium',
+    }),
+    ...(Platform.OS === 'web' ? { fontWeight: '400' as const } : { fontWeight: '500' as const }),
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: 0.2,
+    color: '#FFFFFF',
+    includeFontPadding: false,
   },
   backdropOverlay: {
     ...StyleSheet.absoluteFill,
