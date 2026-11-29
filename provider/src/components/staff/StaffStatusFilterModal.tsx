@@ -281,88 +281,43 @@ export const StaffStatusFilterModal: React.FC<StaffStatusFilterModalProps> = ({
                   </View>
                 </View>
 
-                {/* 2x2 Grid for Remaining Options */}
-                <View style={styles.gridContainer}>
-                  <View style={styles.gridRow}>
-                    <TouchableOpacity
-                      style={[
-                        styles.gridChip,
-                        selectedFilter === 'closed' && styles.chipActive,
-                      ]}
-                      onPress={() => handleSelect('closed')}
-                      activeOpacity={0.8}
-                    >
-                      {renderIcon('closed', selectedFilter === 'closed')}
-                      <Text
-                        style={[
-                          styles.chipText,
-                          selectedFilter === 'closed' && styles.chipTextActive,
-                        ]}
-                      >
-                        Closed
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.gridChip,
-                        selectedFilter === 'available' && styles.chipActive,
-                      ]}
-                      onPress={() => handleSelect('available')}
-                      activeOpacity={0.8}
-                    >
-                      {renderIcon('available', selectedFilter === 'available')}
-                      <Text
-                        style={[
-                          styles.chipText,
-                          selectedFilter === 'available' && styles.chipTextActive,
-                        ]}
-                      >
-                        Available
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.gridRow}>
-                    <TouchableOpacity
-                      style={[
-                        styles.gridChip,
-                        selectedFilter === 'all' && styles.chipActive,
-                      ]}
-                      onPress={() => handleSelect('all')}
-                      activeOpacity={0.8}
-                    >
-                      {renderIcon('all', selectedFilter === 'all')}
-                      <Text
-                        style={[
-                          styles.chipText,
-                          selectedFilter === 'all' && styles.chipTextActive,
-                        ]}
-                      >
-                        Filter all
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.gridChip,
-                        selectedFilter === 'break' && styles.chipActive,
-                      ]}
-                      onPress={() => handleSelect('break')}
-                      activeOpacity={0.8}
-                    >
-                      {renderIcon('break', selectedFilter === 'break')}
-                      <Text
-                        style={[
-                          styles.chipText,
-                          selectedFilter === 'break' && styles.chipTextActive,
-                        ]}
-                      >
-                        On - Break
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+                {/* 2x2 Grid for Remaining Options (always keeps all 5 filter options accessible without duplicates) */}
+                {(() => {
+                  const remainingOptions = (
+                    ['busy', 'break', 'closed', 'available', 'all'] as StaffFilterOption[]
+                  ).filter((opt) => opt !== recentFilter);
+                  const row1 = remainingOptions.slice(0, 2);
+                  const row2 = remainingOptions.slice(2, 4);
+                  return (
+                    <View style={styles.gridContainer}>
+                      {[row1, row2].map((row, rIdx) => (
+                        <View key={rIdx} style={styles.gridRow}>
+                          {row.map((opt) => (
+                            <TouchableOpacity
+                              key={opt}
+                              style={[
+                                styles.gridChip,
+                                selectedFilter === opt && styles.chipActive,
+                              ]}
+                              onPress={() => handleSelect(opt)}
+                              activeOpacity={0.8}
+                            >
+                              {renderIcon(opt, selectedFilter === opt)}
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  selectedFilter === opt && styles.chipTextActive,
+                                ]}
+                              >
+                                {getFilterLabel(opt)}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()}
               </>
             ) : (
               // DEFAULT STATE (Lines 5200 - 5835 Figma specs)

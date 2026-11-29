@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   Image,
   Platform,
   StatusBar,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
@@ -16,8 +18,13 @@ import { NativeDockSpacer } from '../../components/NativeDockSpacer';
 import { useStaffStore, StaffMember } from '../../context/StaffContext';
 import { useBusinessStore } from '../../store/businessStore';
 import {
+  useOngoingAppointments,
+  hydrateProviderBookingsFromApi,
+} from '../../store/appointmentStore';
+import {
   deriveStaffStatus,
-  DEV_STAFF_ONGOING_APPOINTMENTS,
+  formatStaffRating,
+  mapOngoingAppointmentsToStaffBusy,
   StaffFilterOption,
 } from '../../constants/staffStatus.config';
 import { StaffStatusFilterModal } from '../../components/staff/StaffStatusFilterModal';
@@ -365,35 +372,79 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
   const safeRouter = useSafeRouter();
   const { business } = useBusinessStore();
 
-  // 1. Data source: from existing StaffProvider (zero duplication)
-  const { staff: providerStaff } = useStaffStore();
+  // 1. Live staff + live ongoing (`in_progress`) appointments
+  const { staff: providerStaff, refreshStaff } = useStaffStore();
+  const { ongoingAppointments } = useOngoingAppointments();
+  const [refreshing, setRefreshing] = useState(false);
+  const [clockTick, setClockTick] = useState(() => Date.now());
+
+  // Tick every 30s so break-hour and shift-end transitions update in real time
+  useEffect(() => {
+    const id = setInterval(() => setClockTick(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Re-hydrate staff (schedules, breaks, client ratings) and ongoing bookings on focus
+  useFocusEffect(
+    useCallback(() => {
+      setClockTick(Date.now());
+      refreshStaff();
+      hydrateProviderBookingsFromApi(true);
+    }, [refreshStaff])
+  );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      setClockTick(Date.now());
+      await Promise.all([refreshStaff(), hydrateProviderBookingsFromApi(true)]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshStaff]);
+
+  const liveOngoingAppointments = useMemo(
+    () => mapOngoingAppointmentsToStaffBusy(ongoingAppointments),
+    [ongoingAppointments]
+  );
 
   // 2. Derive status for each staff member in real-time
-  // TODO (Backend: realtime status)
   const staffWithStatus = useMemo(() => {
-    return providerStaff.map((member, index) => {
-      const derived = deriveStaffStatus(
-        member,
-        DEV_STAFF_ONGOING_APPOINTMENTS,
-        new Date(),
-        business.isOpen
-      );
-      const photo = getStaffPhotoSource(member, index);
-      const roleText = member.role || (member.roles && member.roles[0]) || 'Barber';
-      const hoursText = member.workHours
-        ? `${member.workHours.start} - ${member.workHours.end}`
-        : '8am - 10pm';
+    const now = new Date(clockTick);
+    const statusOrder: Record<string, number> = {
+      busy: 0,
+      available: 1,
+      on_break: 2,
+      attending: 3,
+      closed: 4,
+    };
+    return providerStaff
+      .map((member, index) => {
+        const derived = deriveStaffStatus(
+          member,
+          liveOngoingAppointments,
+          now,
+          business.isOpen
+        );
+        const photo = getStaffPhotoSource(member, index);
+        const roleText = member.role || (member.roles && member.roles[0]) || 'Barber';
+        const hoursText = member.workHours
+          ? `${member.workHours.start} - ${member.workHours.end}`
+          : '8am - 10pm';
+        const ratingText = formatStaffRating(member);
 
-      return {
-        member,
-        index,
-        photo,
-        roleText,
-        hoursText,
-        derived,
-      };
-    });
-  }, [providerStaff, business.isOpen]);
+        return {
+          member,
+          index,
+          photo,
+          roleText,
+          hoursText,
+          ratingText,
+          derived,
+        };
+      })
+      .sort((a, b) => (statusOrder[a.derived.status] ?? 9) - (statusOrder[b.derived.status] ?? 9));
+  }, [providerStaff, liveOngoingAppointments, clockTick, business.isOpen]);
 
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [activeFilter, setActiveFilter] = useState<StaffFilterOption>('all');
@@ -419,13 +470,6 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
     };
   }, [staffWithStatus]);
 
-  // On-duty staff: available, busy, or on break
-  const onDutyStaff = useMemo(() => {
-    return staffWithStatus.filter(
-      (item) => item.derived.status !== 'closed'
-    );
-  }, [staffWithStatus]);
-
   // Filtered staff list
   const filteredStaff = useMemo(() => {
     if (activeFilter === 'busy') {
@@ -440,9 +484,9 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
     if (activeFilter === 'available') {
       return staffWithStatus.filter((item) => item.derived.status === 'available');
     }
-    // 'all': on this "Staff Status" screen, show on-duty staff, or all registered staff if business is open
-    return onDutyStaff.length > 0 ? onDutyStaff : staffWithStatus;
-  }, [staffWithStatus, activeFilter, onDutyStaff]);
+    // 'all': show all staff sorted with on-duty (Busy / Available / Lunch Break) first, then Closed
+    return staffWithStatus;
+  }, [staffWithStatus, activeFilter]);
 
   const isEmpty = filteredStaff.length === 0;
 
@@ -512,6 +556,13 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="rgba(0, 8, 20, 0.96)"
+          />
+        }
       >
         {/* ── Search Field + Filter Button Row (358x48px) ── */}
         <View style={styles.searchRow}>
@@ -594,7 +645,7 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
           /* ── Populated Staff Cards List (40px gap between cards) ── */
           <View style={styles.cardsList}>
             {filteredStaff.map((item) => {
-              const { member, photo, roleText, hoursText, derived } = item;
+              const { member, photo, roleText, hoursText, ratingText, derived } = item;
 
               // ── 1. BUSY CARD (Large 358×208) ──
               if (derived.status === 'busy') {
@@ -724,7 +775,7 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
                     hours: hoursText,
                     staffHours: hoursText,
                     experience: `${member.experienceYears || 1} Years`,
-                    rating: '4.1',
+                    rating: ratingText,
                   },
                 });
               };
@@ -809,10 +860,10 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
                         </View>
                       )}
 
-                      {/* Rating (16x16 star + 4.1) */}
+                      {/* Real Client Rating */}
                       <View style={styles.compactRatingRow}>
                         <StarGoldIcon size={16} color="rgba(248, 155, 24, 0.96)" />
-                        <Text style={styles.compactRatingText}>4.1</Text>
+                        <Text style={styles.compactRatingText}>{ratingText}</Text>
                       </View>
                     </View>
                   </View>

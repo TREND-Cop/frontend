@@ -119,7 +119,7 @@ export const OWNER_TUTORIAL_VIDEOS: Record<number, any> = {
   1: require('../../assets/videos/owner_tutorial_step1_open_close.mp4'),
   2: require('../../assets/videos/owner_tutorial_step2_appointments.mp4'),
   3: require('../../assets/videos/owner_tutorial_step3_in_progress.mp4'),
-  4: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
+  4: require('../../assets/videos/owner_tutorial_step4_staff_status.mp4'),
   5: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
   6: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
   7: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),

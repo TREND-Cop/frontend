@@ -15,9 +15,12 @@ import { useSafeRouter } from '../../utils/safeNavigation';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import { NativeDockSpacer } from '../../components/NativeDockSpacer';
 import { useStaffStore, StaffMember } from '../../context/StaffContext';
+import { useBusinessStore } from '../../store/businessStore';
+import { useOngoingAppointments } from '../../store/appointmentStore';
 import {
   deriveStaffStatus,
-  DEV_STAFF_ONGOING_APPOINTMENTS,
+  formatStaffRating,
+  mapOngoingAppointmentsToStaffBusy,
 } from '../../constants/staffStatus.config';
 import {
   RecentSearchStaffItem,
@@ -293,6 +296,8 @@ function SeatSelectorIcon({
 export function ProviderStaffSearchScreen() {
   const safeRouter = useSafeRouter();
   const { staff: providerStaff } = useStaffStore();
+  const { business } = useBusinessStore();
+  const { ongoingAppointments } = useOngoingAppointments();
   const inputRef = useRef<TextInput>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -309,6 +314,11 @@ export function ProviderStaffSearchScreen() {
     return () => clearTimeout(timer);
   }, []);
 
+  const liveOngoingAppointments = useMemo(
+    () => mapOngoingAppointmentsToStaffBusy(ongoingAppointments),
+    [ongoingAppointments]
+  );
+
   // Compute live matching staff
   const staffWithStatus = useMemo(() => {
     const defaultAvatars = [
@@ -316,7 +326,12 @@ export function ProviderStaffSearchScreen() {
       require('../../../assets/images/profile/gavin_nwosis_avatar.png'),
     ];
     return providerStaff.map((member, index) => {
-      const derived = deriveStaffStatus(member, DEV_STAFF_ONGOING_APPOINTMENTS);
+      const derived = deriveStaffStatus(
+        member,
+        liveOngoingAppointments,
+        new Date(),
+        business.isOpen
+      );
       const photoUri = member.avatarUri || member.photoUri;
       const photo = photoUri
         ? (typeof photoUri === 'string' ? { uri: photoUri } : photoUri)
@@ -326,9 +341,10 @@ export function ProviderStaffSearchScreen() {
         member.workHours?.start && member.workHours?.end
           ? `${member.workHours.start} - ${member.workHours.end}`
           : '8am - 10pm';
-      return { member, photo, roleText, hoursText, derived };
+      const ratingText = formatStaffRating(member);
+      return { member, photo, roleText, hoursText, ratingText, derived };
     });
-  }, [providerStaff]);
+  }, [providerStaff, liveOngoingAppointments, business.isOpen]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -374,7 +390,7 @@ export function ProviderStaffSearchScreen() {
         role: matched?.roleText || 'Specialist',
         hours: matched?.hoursText || '8am - 10pm',
         avatar: matched?.photo || require('../../../assets/images/profile/godwin_profile_avatar.png'),
-        rating: '4.1',
+        rating: matched?.ratingText || '0.0',
         timestamp: Date.now(),
       };
       return [newItem, ...prev].slice(0, 8);
@@ -398,7 +414,7 @@ export function ProviderStaffSearchScreen() {
         role: matched?.roleText || 'Specialist',
         hours: matched?.hoursText || '8am - 10pm',
         avatar: matched?.photo || require('../../../assets/images/profile/godwin_profile_avatar.png'),
-        rating: '4.1',
+        rating: matched?.ratingText || '0.0',
         timestamp: Date.now(),
       };
       return [newItem, ...prev].slice(0, 8);
@@ -591,7 +607,7 @@ export function ProviderStaffSearchScreen() {
           searchResults.length > 0 ? (
             <View style={styles.cardsList}>
               {searchResults.map((item) => {
-                const { member, photo, roleText, hoursText, derived } = item;
+                const { member, photo, roleText, hoursText, ratingText, derived } = item;
 
                 // Busy Card
                 if (derived.status === 'busy') {
@@ -695,7 +711,7 @@ export function ProviderStaffSearchScreen() {
                         )}
                         <View style={styles.compactRatingRow}>
                           <StarGoldIcon size={16} color="rgba(248, 155, 24, 0.96)" />
-                          <Text style={styles.compactRatingText}>4.1</Text>
+                          <Text style={styles.compactRatingText}>{ratingText}</Text>
                         </View>
                       </View>
                     </View>

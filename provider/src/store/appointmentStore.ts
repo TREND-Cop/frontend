@@ -84,6 +84,7 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
           require('../../assets/images/appointments/hair_cut.jpg'),
         clientName: b.client_name || b.client?.name || 'Client',
         clientStatus: 'Verified Client',
+        staffId: b.staff_id ? String(b.staff_id) : undefined,
         specialist: b.staff_name || b.staff?.name || 'Specialist',
         specialistRole: b.staff_title || b.staff?.title || 'Specialist',
         staff: b.staff_name || b.staff?.name || 'Specialist',
@@ -167,6 +168,7 @@ export interface AppointmentItem {
   clientStatus?: string;
   gender?: string;
   membership?: string;
+  staffId?: string;
   staff?: string;
   specialistRole?: string;
   date?: string;
@@ -470,6 +472,7 @@ export interface OngoingAppointmentItem {
   membership?: string;
   clientName: string;
   clientStatus: string;
+  staffId?: string;
   specialist: string;
   specialistRole: string;
   staff: string;
@@ -615,6 +618,7 @@ export const ongoingAppointmentStore = {
       clientStatus: item.clientStatus || 'Returning Client',
       gender: item.gender || 'Male',
       membership: item.membership || 'Joined 5 days ago',
+      staffId: item.staffId,
       specialist: item.specialist || 'Bisola Olarewaju',
       specialistRole: item.specialistRole || 'Hair Stylist',
       staff: item.staff || 'Bisola Olarewaju',
@@ -695,6 +699,7 @@ export interface AwaitingAppointmentItem {
   clientStatus: string;
   gender?: string;
   membership?: string;
+  staffId?: string;
   specialist: string;
   specialistRole: string;
   staff: string;
@@ -780,6 +785,7 @@ export const awaitingAppointmentStore = {
         clientStatus: target.clientStatus || 'Verified Client',
         gender: target.gender,
         membership: target.membership,
+        staffId: target.staffId,
         specialist: target.staff || 'Specialist',
         specialistRole: target.specialistRole || 'Specialist',
         staff: target.staff || 'Specialist',

@@ -1,7 +1,9 @@
 import { StaffMember } from '../context/StaffContext';
+import type { OngoingAppointmentItem } from '../store/appointmentStore';
 
 export interface StaffOngoingAppointment {
   staffId: string;
+  staffName?: string;
   service: {
     title: string;
     photo: any;
@@ -9,6 +11,44 @@ export interface StaffOngoingAppointment {
     duration: string;
     price: string;
   };
+}
+
+const DEFAULT_SERVICE_PHOTO = require('../../assets/images/appointments/hair_cut.jpg');
+
+/**
+ * Maps live ongoing (`in_progress`) appointments into staff-status busy records.
+ */
+export function mapOngoingAppointmentsToStaffBusy(
+  items: OngoingAppointmentItem[]
+): StaffOngoingAppointment[] {
+  return items.map((appt) => {
+    const rawPhoto = appt.image;
+    const photo =
+      typeof rawPhoto === 'string' && rawPhoto.trim().length > 0
+        ? { uri: rawPhoto }
+        : rawPhoto || DEFAULT_SERVICE_PHOTO;
+    return {
+      staffId: appt.staffId || '',
+      staffName: appt.staff || appt.specialist || '',
+      service: {
+        title: appt.title || 'Service',
+        photo,
+        rating: String(appt.rating || '5.0'),
+        duration: appt.duration || '1hr',
+        price: appt.price || '₦0',
+      },
+    };
+  });
+}
+
+/**
+ * Formats a staff member's real client-review rating for display on cards.
+ */
+export function formatStaffRating(member: StaffMember): string {
+  if (typeof member.rating === 'number' && Number.isFinite(member.rating) && member.rating > 0) {
+    return member.rating.toFixed(1);
+  }
+  return '0.0';
 }
 
 /**
@@ -84,10 +124,19 @@ function parseTimeToMinutes(timeStr?: string | null): number | null {
   return hours * 60 + minutes;
 }
 
+const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
 /**
- * Derives staff status in real-time from workDays, workHours, breakHours, and ongoing appointments.
- *
- * TODO (Backend: realtime status): replace client-side derivation with live server/socket status updates.
+ * Derives staff status in real-time from business open state, live ongoing appointments,
+ * scheduled workDays/workHours, and breakHours.
  */
 export function deriveStaffStatus(
   member: StaffMember,
@@ -103,9 +152,15 @@ export function deriveStaffStatus(
     };
   }
 
-  // 1. Check if staff member currently has an ongoing appointment
-  // TODO (Backend): check live appointment booking status
-  const ongoing = ongoingAppointments.find((a) => a.staffId === member.id);
+  // 1. Check if staff member currently has a live ongoing (`in_progress`) appointment
+  const normalizedMemberName = (member.name || '').trim().toLowerCase();
+  const ongoing = ongoingAppointments.find(
+    (a) =>
+      (a.staffId && a.staffId === member.id) ||
+      (!a.staffId &&
+        normalizedMemberName.length > 0 &&
+        (a.staffName || '').trim().toLowerCase() === normalizedMemberName)
+  );
   if (ongoing) {
     return {
       status: 'busy',
@@ -116,8 +171,37 @@ export function deriveStaffStatus(
 
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-  // 2. Check breakHours (Lunch Break)
-  // TODO (Backend: realtime status): check real-time break status / clock-in clock-out
+  // 2. Check scheduled workDays (if configured, non-working days show as Closed)
+  if (Array.isArray(member.workDays) && member.workDays.length > 0) {
+    const todayName = WEEKDAY_NAMES[now.getDay()].toLowerCase();
+    const todayShort = todayName.slice(0, 3);
+    const worksToday = member.workDays.some((d) => {
+      const lower = String(d || '').trim().toLowerCase();
+      return lower === todayName || lower === todayShort;
+    });
+    if (!worksToday) {
+      return {
+        status: 'closed',
+        chipLabel: 'Closed',
+      };
+    }
+  }
+
+  // 3. Check scheduled workHours (outside resumption–closing window shows as Closed)
+  if (member.workHours && member.workHours.start && member.workHours.end) {
+    const workStart = parseTimeToMinutes(member.workHours.start);
+    const workEnd = parseTimeToMinutes(member.workHours.end);
+    if (workStart !== null && workEnd !== null && workStart < workEnd) {
+      if (currentMinutes < workStart || currentMinutes >= workEnd) {
+        return {
+          status: 'closed',
+          chipLabel: 'Closed',
+        };
+      }
+    }
+  }
+
+  // 4. Check breakHours (Lunch Break)
   if (member.breakHours && member.breakHours.start && member.breakHours.end) {
     const breakStart = parseTimeToMinutes(member.breakHours.start);
     const breakEnd = parseTimeToMinutes(member.breakHours.end);
@@ -131,7 +215,7 @@ export function deriveStaffStatus(
     }
   }
 
-  // 3. Default for active staff in open salon: Available For work
+  // 5. Default for active staff within scheduled hours in an open salon: Available For work
   return {
     status: 'available',
     chipLabel: 'Available For work',

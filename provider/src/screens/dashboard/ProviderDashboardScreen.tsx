@@ -32,7 +32,7 @@ import { TrialNoticeModal } from '../../components/tutorial/TrialNoticeModal';
 import { TutorialTarget } from '../../components/tutorial/TutorialTarget';
 import { TutorialVideoModal } from '../../components/tutorial/TutorialVideoModal';
 import { WelcomeCard } from '../../components/tutorial/WelcomeCard';
-import { deriveStaffStatus } from '../../constants/staffStatus.config';
+import { deriveStaffStatus, mapOngoingAppointmentsToStaffBusy } from '../../constants/staffStatus.config';
 import { FORCE_FIRST_TIME_FLOW } from '../../constants/tutorial.config';
 import { OWNER_TUTORIAL_VIDEOS, TUTORIAL_STEPS } from '../../constants/tutorialSteps';
 import { useNativeBackExitGuard } from '../../utils/exitAppGuard';
@@ -343,19 +343,25 @@ export const ProviderDashboardScreen: React.FC = () => {
 
   const { services } = useServices();
   const { photos: workPhotos } = useWorkPhotos();
-  const { staff: contextStaff } = useStaffContextStore();
+  const { staff: contextStaff, refreshStaff } = useStaffContextStore();
   const { reviews } = useReviews();
 
   const pendingAppointmentsCount = appointments.length;
   const ongoingAppointmentsCount = ongoingAppointments.length;
+  const liveOngoingForStaff = useMemo(
+    () => mapOngoingAppointmentsToStaffBusy(ongoingAppointments),
+    [ongoingAppointments]
+  );
   const totalStaffCount = contextStaff.length > 0 ? contextStaff.length : staffList.length;
   const onDutyStaffCount = useMemo(() => {
     if (!business.isOpen) return 0;
     if (contextStaff.length > 0) {
-      return contextStaff.filter((s) => deriveStaffStatus(s, undefined, undefined, business.isOpen).status !== 'closed').length;
+      return contextStaff.filter(
+        (s) => deriveStaffStatus(s, liveOngoingForStaff, new Date(), business.isOpen).status !== 'closed'
+      ).length;
     }
     return staffList.filter((s) => s.statusCode !== 'closed').length;
-  }, [contextStaff, staffList, business.isOpen]);
+  }, [contextStaff, staffList, liveOngoingForStaff, business.isOpen]);
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'messages' | 'profile'>('dashboard');
   const [isDashboardLoading, setIsDashboardLoading] = useState(true);
@@ -450,6 +456,7 @@ export const ProviderDashboardScreen: React.FC = () => {
       isNavigatingRef.current = false;
       setShowCategoryOverlay(false);
       setShowAddServiceOverlay(false);
+      refreshStaff();
 
       // If tutorial is currently in progress (welcome, tour, video, completion), do not show skeleton and do not re-trigger flow
       if (phase !== 'idle' && phase !== 'done') {
@@ -469,7 +476,7 @@ export const ProviderDashboardScreen: React.FC = () => {
         clearTimeout(timer);
         setIsDashboardLoading(true);
       };
-    }, [hasOverlayReturn, phase])
+    }, [hasOverlayReturn, phase, refreshStaff])
   );
 
   // Trigger tutorial welcome card and spotlight flow ONLY ONCE when arriving from sign-up

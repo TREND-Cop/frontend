@@ -79,6 +79,120 @@ export interface PortfolioPhoto {
   isNew?: boolean;
 }
 
+const DAY_KEY_TO_FULL: Record<string, string> = {
+  mon: 'Monday',
+  monday: 'Monday',
+  tue: 'Tuesday',
+  tuesday: 'Tuesday',
+  wed: 'Wednesday',
+  wednesday: 'Wednesday',
+  thu: 'Thursday',
+  thursday: 'Thursday',
+  fri: 'Friday',
+  friday: 'Friday',
+  sat: 'Saturday',
+  saturday: 'Saturday',
+  sun: 'Sunday',
+  sunday: 'Sunday',
+};
+
+const FULL_TO_DAY_KEY: Record<string, string> = {
+  Monday: 'mon',
+  Tuesday: 'tue',
+  Wednesday: 'wed',
+  Thursday: 'thu',
+  Friday: 'fri',
+  Saturday: 'sat',
+  Sunday: 'sun',
+};
+
+function formatBackendTimeTo12h(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/(am|pm)$/i.test(trimmed)) return trimmed.toLowerCase().replace(/\s+/g, '');
+  const m = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return trimmed;
+  let h = parseInt(m[1], 10);
+  const mins = m[2];
+  if (Number.isNaN(h) || h < 0 || h > 23) return trimmed;
+  const period = h >= 12 ? 'pm' : 'am';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mins}${period}`;
+}
+
+function format12hToBackend24h(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (/^\d{2}:\d{2}$/.test(trimmed)) return trimmed;
+  const m = trimmed.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const mins = m[2] ? parseInt(m[2], 10) : 0;
+  const period = m[3].toLowerCase();
+  if (period === 'pm' && h < 12) h += 12;
+  if (period === 'am' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+}
+
+function extractTimePair(entry: any): { start: string; end: string } | null {
+  if (!entry) return null;
+  if (Array.isArray(entry) && entry.length >= 2) {
+    const start = formatBackendTimeTo12h(String(entry[0]));
+    const end = formatBackendTimeTo12h(String(entry[1]));
+    return start && end ? { start, end } : null;
+  }
+  if (typeof entry === 'object' && entry.start && entry.end) {
+    const start = formatBackendTimeTo12h(String(entry.start));
+    const end = formatBackendTimeTo12h(String(entry.end));
+    return start && end ? { start, end } : null;
+  }
+  return null;
+}
+
+function parseRemoteScheduleAndBreaks(schedule: any, breaks: any): {
+  workHours: { start: string; end: string } | null;
+  workDays: string[];
+  breakHours: { start: string; end: string } | null;
+} {
+  let workHours: { start: string; end: string } | null = null;
+  const workDays: string[] = [];
+
+  if (schedule && typeof schedule === 'object') {
+    const direct = extractTimePair(schedule);
+    if (direct) {
+      workHours = direct;
+    } else {
+      const todayKey = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
+      let firstPair: { start: string; end: string } | null = null;
+      let todayPair: { start: string; end: string } | null = null;
+
+      Object.entries(schedule).forEach(([k, val]) => {
+        const lower = k.toLowerCase();
+        const fullDay = DAY_KEY_TO_FULL[lower];
+        const pair = extractTimePair(val);
+        if (fullDay && pair) {
+          if (!workDays.includes(fullDay)) workDays.push(fullDay);
+          if (!firstPair) firstPair = pair;
+          if (lower === todayKey || fullDay === DAY_KEY_TO_FULL[todayKey]) {
+            todayPair = pair;
+          }
+        }
+      });
+      workHours = todayPair || firstPair;
+    }
+  }
+
+  let breakHours: { start: string; end: string } | null = null;
+  if (Array.isArray(breaks) && breaks.length > 0) {
+    breakHours = extractTimePair(breaks[0]);
+  } else if (breaks && typeof breaks === 'object') {
+    breakHours = extractTimePair(breaks);
+  }
+
+  return { workHours, workDays, breakHours };
+}
+
 export interface StaffMember {
   id: string;
   name: string;
@@ -94,6 +208,8 @@ export interface StaffMember {
   workHours?: { start: string; end: string } | null;
   breakHours?: { start: string; end: string } | null;
   workDays?: string[];
+  rating?: number | null;
+  reviewCount?: number;
   loginCode?: string | null;
   isVerified?: boolean;
   isAtWork?: boolean;
@@ -108,6 +224,7 @@ export interface StaffContextType {
   removeStaff: (id: string) => void;
   removePortfolioPhotos: (staffId: string, photoIds: string[]) => void;
   setOwnerIsProvider: (value: boolean) => void;
+  refreshStaff: () => Promise<void>;
 }
 
 const StaffContext = createContext<StaffContextType | undefined>(undefined);
@@ -120,6 +237,68 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Business-level flag: the owner chose "I don't have staff"
   const [ownerIsProvider, setOwnerIsProvider] = useState<boolean>(false);
+
+  const mapRemoteRowToStaff = useCallback((row: any): StaffMember => {
+    const { workHours, workDays, breakHours } = parseRemoteScheduleAndBreaks(row.schedule, row.breaks);
+    const parsedRating =
+      typeof row.rating === 'number'
+        ? row.rating
+        : row.rating != null && row.rating !== '' && !Number.isNaN(Number(row.rating))
+        ? Number(row.rating)
+        : null;
+    const reviewCount = Number(row.review_count || 0);
+
+    return {
+      id: String(row.id || `staff_${Date.now()}`),
+      name: row.name || 'Staff Member',
+      role: row.title || row.role || 'Specialist',
+      roles: [row.title || row.role || 'Specialist'],
+      photoUri: row.image || null,
+      avatarUri: row.image || null,
+      experienceYears: Number(row.experience_years || 1),
+      yearsExperience: Number(row.experience_years || 1),
+      workHours,
+      breakHours,
+      workDays,
+      rating: reviewCount > 0 && parsedRating !== null ? parsedRating : parsedRating && parsedRating > 0 ? parsedRating : null,
+      reviewCount,
+      loginCode: row.login_code || row.code || null,
+      isVerified: Boolean(row.verified ?? row.is_verified ?? row.onboarded ?? true),
+    };
+  }, []);
+
+  const refreshStaff = useCallback(async () => {
+    try {
+      const token = await getAuthToken('business');
+      if (!token) return;
+      const res = await trendApi.business.listStaff();
+      if (!res.ok || !res.data) return;
+      const remoteRows = extractArray<any>(res.data, ['staff']);
+      if (remoteRows.length === 0) return;
+
+      const mappedRemote = remoteRows.map(mapRemoteRowToStaff);
+      const remoteIds = new Set(mappedRemote.map((m) => m.id));
+      setStaff((prev) => {
+        const prevById = new Map(prev.map((m) => [m.id, m]));
+        const hydratedRemote = mappedRemote.map((remote) => {
+          const existing = prevById.get(remote.id);
+          if (!existing) return remote;
+          return {
+            ...existing,
+            ...remote,
+            workHours: remote.workHours ?? existing.workHours ?? null,
+            breakHours: remote.breakHours ?? existing.breakHours ?? null,
+            workDays: remote.workDays && remote.workDays.length > 0 ? remote.workDays : (existing.workDays ?? []),
+            portfolio: existing.portfolio ?? remote.portfolio,
+          };
+        });
+        return [...hydratedRemote, ...prev.filter((m) => !remoteIds.has(m.id))];
+      });
+      mappedRemote.forEach((m) => syncMemberToStore(m));
+    } catch {
+      // Keep local list intact if offline
+    }
+  }, [mapRemoteRowToStaff]);
 
   // Hydrate staff list from storage and live backend on mount
   useEffect(() => {
@@ -140,42 +319,15 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         normalizedSaved.forEach((m) => syncMemberToStore(m));
       }
 
-      try {
-        const token = await getAuthToken('business');
-        if (!token || !isMounted) return;
-        const res = await trendApi.business.listStaff();
-        if (!res.ok || !res.data || !isMounted) return;
-        const remoteRows = extractArray<any>(res.data, ['staff']);
-        if (remoteRows.length === 0) return;
-
-        const mappedRemote: StaffMember[] = remoteRows.map((row: any) => ({
-          id: String(row.id || `staff_${Date.now()}`),
-          name: row.name || 'Staff Member',
-          role: row.title || row.role || 'Specialist',
-          roles: [row.title || row.role || 'Specialist'],
-          photoUri: row.image || null,
-          avatarUri: row.image || null,
-          experienceYears: Number(row.experience_years || 1),
-          yearsExperience: Number(row.experience_years || 1),
-          workHours: null,
-          breakHours: null,
-          workDays: [],
-          loginCode: row.login_code || row.code || null,
-          isVerified: Boolean(row.verified ?? row.is_verified ?? true),
-        }));
-        const remoteIds = new Set(mappedRemote.map((m) => m.id));
-        const merged = [...mappedRemote, ...localList.filter((m) => !remoteIds.has(m.id))];
-        setStaff(merged);
-        mappedRemote.forEach((m) => syncMemberToStore(m));
-      } catch {
-        // Keep local list intact
+      if (isMounted) {
+        await refreshStaff();
       }
     };
     hydrateStaff();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [refreshStaff]);
 
   // Persist staff list on updates
   useEffect(() => {
@@ -236,6 +388,26 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               .updateStaff(remoteId, { image: uploadedPhotoUrl })
               .catch(() => {});
           }
+          if (finalMember.workHours || finalMember.breakHours || (finalMember.workDays && finalMember.workDays.length > 0)) {
+            const start24 = format12hToBackend24h(finalMember.workHours?.start) || '08:00';
+            const end24 = format12hToBackend24h(finalMember.workHours?.end) || '20:00';
+            const days = finalMember.workDays && finalMember.workDays.length > 0
+              ? finalMember.workDays
+              : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const schedulePayload: Record<string, [string, string]> = {};
+            days.forEach((d) => {
+              const key = FULL_TO_DAY_KEY[d] || d.slice(0, 3).toLowerCase();
+              schedulePayload[key] = [start24, end24];
+            });
+            const bStart = format12hToBackend24h(finalMember.breakHours?.start);
+            const bEnd = format12hToBackend24h(finalMember.breakHours?.end);
+            trendApi.business
+              .updateStaffSchedule(remoteId, {
+                schedule: schedulePayload,
+                breaks: bStart && bEnd ? [[bStart, bEnd]] : [],
+              })
+              .catch(() => {});
+          }
         }
       }
     } catch {
@@ -248,6 +420,7 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const updateStaff = useCallback((id: string, updates: Partial<StaffMember>) => {
+    let updatedSnapshot: StaffMember | null = null;
     setStaff((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
@@ -257,7 +430,7 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const role = updates.role ?? (roles && roles.length > 0 ? roles[0] : item.role);
         const experienceYears = updates.experienceYears ?? updates.yearsExperience ?? item.experienceYears;
 
-        return {
+        updatedSnapshot = {
           ...item,
           ...updates,
           photoUri,
@@ -267,6 +440,7 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           experienceYears,
           yearsExperience: experienceYears,
         };
+        return updatedSnapshot;
       })
     );
     getAuthToken('business')
@@ -278,8 +452,32 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           payload.title = updates.role || updates.roles?.[0];
         }
         if ((updates as any).phone) payload.phone = (updates as any).phone;
-        if (Object.keys(payload).length === 0) return null;
-        return trendApi.business.updateStaff(id, payload);
+        const ops: Promise<any>[] = [];
+        if (Object.keys(payload).length > 0) {
+          ops.push(trendApi.business.updateStaff(id, payload));
+        }
+        if (updates.workHours !== undefined || updates.workDays !== undefined || updates.breakHours !== undefined) {
+          const wh = updates.workHours ?? updatedSnapshot?.workHours;
+          const wd = updates.workDays ?? updatedSnapshot?.workDays;
+          const bh = updates.breakHours !== undefined ? updates.breakHours : updatedSnapshot?.breakHours;
+          const start24 = format12hToBackend24h(wh?.start) || '08:00';
+          const end24 = format12hToBackend24h(wh?.end) || '20:00';
+          const days = wd && wd.length > 0 ? wd : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+          const schedulePayload: Record<string, [string, string]> = {};
+          days.forEach((d) => {
+            const key = FULL_TO_DAY_KEY[d] || d.slice(0, 3).toLowerCase();
+            schedulePayload[key] = [start24, end24];
+          });
+          const bStart = format12hToBackend24h(bh?.start);
+          const bEnd = format12hToBackend24h(bh?.end);
+          ops.push(
+            trendApi.business.updateStaffSchedule(id, {
+              schedule: schedulePayload,
+              breaks: bStart && bEnd ? [[bStart, bEnd]] : [],
+            })
+          );
+        }
+        return ops.length > 0 ? Promise.all(ops) : null;
       })
       .catch(() => {});
   }, []);
@@ -314,8 +512,9 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       removeStaff,
       removePortfolioPhotos,
       setOwnerIsProvider,
+      refreshStaff,
     }),
-    [staff, ownerIsProvider, addStaff, updateStaff, removeStaff, removePortfolioPhotos]
+    [staff, ownerIsProvider, addStaff, updateStaff, removeStaff, removePortfolioPhotos, refreshStaff]
   );
 
   return <StaffContext.Provider value={value}>{children}</StaffContext.Provider>;
