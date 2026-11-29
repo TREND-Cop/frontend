@@ -1,15 +1,17 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
   TextInput,
   Image,
   Platform,
   StatusBar,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import Svg, { Path, Circle } from 'react-native-svg';
@@ -23,6 +25,10 @@ import {
 import { ProviderDateFilterModal } from '../../components/ProviderDateFilterModal';
 import { CategoryFourDotLoader } from '../../components/CategoryFourDotLoader';
 import { NoRecordedAppointmentsEmptyState } from '../../components/NoRecordedAppointmentsEmptyState';
+import {
+  hydrateProviderBookingsFromApi,
+  useCompletedAppointments,
+} from '../../store/appointmentStore';
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
 const FONT_REGULAR = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular';
@@ -291,11 +297,28 @@ const COMPLETED_APPOINTMENTS_DATA = [
 export default function ProviderCompletedAppointmentsScreen() {
   const safeRouter = useSafeRouter();
   const insets = useSafeAreaInsets();
+  const { completedAppointments, refreshCompletedAppointments } = useCompletedAppointments();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [dateFilterModalVisible, setDateFilterModalVisible] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('8 June, 2026');
+  const [selectedDate, setSelectedDate] = useState('All Dates');
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      hydrateProviderBookingsFromApi(true);
+    }, [])
+  );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshCompletedAppointments();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshCompletedAppointments]);
 
   const parsedInitialDate = useMemo(() => {
     const yrMatch = selectedDate.match(/\b(19\d\d|20\d\d)\b/);
@@ -338,7 +361,7 @@ export default function ProviderCompletedAppointmentsScreen() {
   }, [appliedFilters]);
 
   const filteredAppointments = useMemo(() => {
-    let result = COMPLETED_APPOINTMENTS_DATA;
+    let result = completedAppointments;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -355,35 +378,29 @@ export default function ProviderCompletedAppointmentsScreen() {
       result = result.filter((item) => matchAppointment(item, appliedFilters));
     }
 
-    // Dynamic filtering by selectedDate (e.g. "8 June, 2026", "Nov 19, 2026", or "2026")
-    if (selectedDate && selectedDate.trim().length > 0) {
+    // Dynamic filtering by selectedDate (skip when 'All Dates')
+    if (selectedDate && selectedDate.trim().length > 0 && selectedDate !== 'All Dates') {
       const normSelected = selectedDate.toLowerCase().replace(/,/g, '').trim();
       result = result.filter((item) => {
         const itemDate = (item.completedDate || '').toLowerCase().replace(/,/g, '').trim();
-        // Exact or substring match (e.g. "nov 19 2026" matches "nov 19 2026")
         if (itemDate.includes(normSelected) || normSelected.includes(itemDate)) {
           return true;
         }
-
-        // Year only match (e.g. user selected "2026" or "2024")
         if (/^\d{4}$/.test(normSelected)) {
           return itemDate.includes(normSelected);
         }
-
-        // Match month and year if formatted as "June 2026" or "Nov 2026"
         const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
         const matchedMonth = months.find((m) => normSelected.includes(m));
         const matchedYear = normSelected.match(/\b(19\d\d|20\d\d)\b/)?.[0];
         if (matchedMonth && matchedYear) {
           return itemDate.includes(matchedMonth) && itemDate.includes(matchedYear);
         }
-
         return false;
       });
     }
 
     return result;
-  }, [searchQuery, appliedFilters, selectedDate]);
+  }, [completedAppointments, searchQuery, appliedFilters, selectedDate]);
 
   const appointmentCountText =
     filteredAppointments.length === 0
@@ -504,6 +521,13 @@ export default function ProviderCompletedAppointmentsScreen() {
               paddingBottom: insets.bottom + 40,
             },
           ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor="rgba(0, 8, 20, 0.96)"
+            />
+          }
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

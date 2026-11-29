@@ -1,8 +1,10 @@
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Image,
   Platform,
+  RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -23,6 +25,10 @@ import {
   matchAppointment,
 } from '../../components/ProviderAppointmentFilterModal';
 import { ProviderDateFilterModal } from '../../components/ProviderDateFilterModal';
+import {
+  hydrateProviderBookingsFromApi,
+  useCancelledAppointments,
+} from '../../store/appointmentStore';
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
 const FONT_REGULAR = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular';
@@ -200,11 +206,28 @@ const CANCELLED_APPOINTMENTS_DATA = [
 export default function ProviderCancelledAppointmentsScreen() {
   const safeRouter = useSafeRouter();
   const insets = useSafeAreaInsets();
+  const { cancelledAppointments, refreshCancelledAppointments } = useCancelledAppointments();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [dateFilterModalVisible, setDateFilterModalVisible] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('9 May, 2024');
+  const [selectedDate, setSelectedDate] = useState('All Dates');
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      hydrateProviderBookingsFromApi(true);
+    }, [])
+  );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshCancelledAppointments();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshCancelledAppointments]);
 
   const parsedInitialDate = useMemo(() => {
     const yrMatch = selectedDate.match(/\b(19\d\d|20\d\d)\b/);
@@ -247,7 +270,7 @@ export default function ProviderCancelledAppointmentsScreen() {
   }, [appliedFilters]);
 
   const filteredAppointments = useMemo(() => {
-    let result = CANCELLED_APPOINTMENTS_DATA;
+    let result = cancelledAppointments;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -264,35 +287,29 @@ export default function ProviderCancelledAppointmentsScreen() {
       result = result.filter((item) => matchAppointment(item, appliedFilters));
     }
 
-    // Dynamic filtering by selectedDate (e.g. "9 May, 2024", or "2024")
-    if (selectedDate && selectedDate.trim().length > 0) {
+    // Dynamic filtering by selectedDate (skip when 'All Dates')
+    if (selectedDate && selectedDate.trim().length > 0 && selectedDate !== 'All Dates') {
       const normSelected = selectedDate.toLowerCase().replace(/,/g, '').trim();
       result = result.filter((item) => {
         const itemDate = (item.cancelledDate || '').toLowerCase().replace(/,/g, '').trim();
-        // Exact or substring match (e.g. "9 may 2024" matches "9 may 2024")
         if (itemDate.includes(normSelected) || normSelected.includes(itemDate)) {
           return true;
         }
-
-        // Year only match (e.g. user selected "2024")
         if (/^\d{4}$/.test(normSelected)) {
           return itemDate.includes(normSelected);
         }
-
-        // Match month and year if formatted as "May 2024"
         const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
         const matchedMonth = months.find((m) => normSelected.includes(m));
         const matchedYear = normSelected.match(/\b(19\d\d|20\d\d)\b/)?.[0];
         if (matchedMonth && matchedYear) {
           return itemDate.includes(matchedMonth) && itemDate.includes(matchedYear);
         }
-
         return false;
       });
     }
 
     return result;
-  }, [searchQuery, appliedFilters, selectedDate]);
+  }, [cancelledAppointments, searchQuery, appliedFilters, selectedDate]);
 
   const appointmentCountText =
     filteredAppointments.length === 0
@@ -413,6 +430,13 @@ export default function ProviderCancelledAppointmentsScreen() {
               paddingBottom: insets.bottom + 40,
             },
           ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor="rgba(0, 8, 20, 0.96)"
+            />
+          }
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

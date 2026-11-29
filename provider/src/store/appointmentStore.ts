@@ -39,6 +39,62 @@ export function formatElapsedFromTimestamp(isoOrMs?: string | number | null): st
   return `${hrs}:${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
+const MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+const FULL_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function formatBookingFullDate(raw?: string | null): string {
+  if (!raw) {
+    const now = new Date();
+    return `${now.getDate()} ${FULL_MONTH_NAMES[now.getMonth()]}, ${now.getFullYear()}`;
+  }
+  const iso = String(raw).trim();
+  const ymd = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) {
+    const year = parseInt(ymd[1], 10);
+    const monthIdx = Math.max(0, Math.min(11, parseInt(ymd[2], 10) - 1));
+    const day = parseInt(ymd[3], 10);
+    return `${day} ${FULL_MONTH_NAMES[monthIdx]}, ${year}`;
+  }
+  const dt = new Date(iso);
+  if (!Number.isNaN(dt.getTime())) {
+    return `${dt.getDate()} ${FULL_MONTH_NAMES[dt.getMonth()]}, ${dt.getFullYear()}`;
+  }
+  return iso;
+}
+
+function formatBookingShortDate(raw?: string | null): string {
+  if (!raw) return 'Soon';
+  const iso = String(raw).trim();
+  const ymd = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) {
+    const monthIdx = Math.max(0, Math.min(11, parseInt(ymd[2], 10) - 1));
+    const day = parseInt(ymd[3], 10);
+    return `${MONTH_NAMES[monthIdx]} ${day}`;
+  }
+  const dt = new Date(iso);
+  if (!Number.isNaN(dt.getTime())) {
+    return `${MONTH_NAMES[dt.getMonth()]} ${dt.getDate()}`;
+  }
+  return iso;
+}
+
+function isStrictlyFutureBookingDate(raw?: string | null): boolean {
+  if (!raw) return false;
+  const iso = String(raw).trim();
+  const ymd = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!ymd) return false;
+  const target = new Date(parseInt(ymd[1], 10), parseInt(ymd[2], 10) - 1, parseInt(ymd[3], 10));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return target.getTime() > today.getTime();
+}
+
 let hasHydratedBookings = false;
 
 export function resetProviderBookingsHydration(): void {
@@ -46,9 +102,15 @@ export function resetProviderBookingsHydration(): void {
   appointmentsState = [];
   awaitingAppointmentsState = [];
   ongoingAppointmentsState = [];
+  cancelledAppointmentsState = [];
+  completedAppointmentsState = [];
+  upcomingAppointmentsState = [];
   notify();
   notifyAwaiting();
   notifyOngoing();
+  notifyCancelled();
+  notifyCompleted();
+  notifyUpcoming();
 }
 
 export async function hydrateProviderBookingsFromApi(force = false): Promise<void> {
@@ -65,12 +127,30 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
     const pending: AppointmentItem[] = [];
     const awaiting: AwaitingAppointmentItem[] = [];
     const ongoing: OngoingAppointmentItem[] = [];
+    const cancelled: CancelledAppointmentItem[] = [];
+    const completed: CompletedAppointmentItem[] = [];
+    const upcoming: UpcomingAppointmentItem[] = [];
 
     rows.forEach((b: any) => {
       const status = String(b.status || '').toLowerCase();
       const id = String(b.id || `bk_${Date.now()}`);
       const numericPrice = Number(b.total_price ?? b.price ?? 0);
       const formattedPrice = `₦${numericPrice.toLocaleString()}`;
+      const rawImage = b.service_image || b.service?.images?.[0];
+      const resolvedImage =
+        typeof rawImage === 'string' && rawImage.trim().length > 0
+          ? { uri: rawImage }
+          : rawImage || require('../../assets/images/appointments/hair_cut.jpg');
+      const paymentLabel =
+        b.payment_method === 'cash'
+          ? 'Cash Payment'
+          : b.payment_method === 'card'
+          ? 'Card Payment'
+          : 'Inter - Bank Transfer';
+      const typeLabel = b.appointment_type === 'home_service' ? 'Home Service' : 'In-Person';
+      const displayDate = formatBookingFullDate(b.date || b.updated_at || b.created_at);
+      const displayTime = b.start_time || b.start || 'Now';
+
       const baseFields = {
         id,
         title: b.service_name || b.service?.name || 'Service',
@@ -78,10 +158,7 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
         rating: String(b.rating || '5.0'),
         price: formattedPrice,
         numericPrice,
-        image:
-          b.service_image ||
-          b.service?.images?.[0] ||
-          require('../../assets/images/appointments/hair_cut.jpg'),
+        image: resolvedImage,
         clientName: b.client_name || b.client?.name || 'Client',
         clientStatus: 'Verified Client',
         staffId: b.staff_id ? String(b.staff_id) : undefined,
@@ -101,20 +178,96 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
           ...baseFields,
           status: 'in-progress',
           statusText: 'Appointment In-Progress',
-          elapsedTime: formatElapsedFromTimestamp(b.updated_at || b.created_at),
-          appointmentDate: b.date || 'Today',
-          appointmentTime: b.start_time || b.start || 'Now',
+          elapsedTime: formatElapsedFromTimestamp(b.started_at || b.updated_at || b.created_at),
+          appointmentDate: displayDate,
+          appointmentTime: displayTime,
           note: b.notes || '',
         });
-      } else if (status === 'awaiting_arrival' || status === 'upcoming' || status === 'accepted') {
+      } else if (status === 'completed') {
+        completed.push({
+          id,
+          title: baseFields.title,
+          serviceTitle: baseFields.title,
+          duration: baseFields.duration,
+          rating: baseFields.rating,
+          price: formattedPrice,
+          image: resolvedImage,
+          completedDate: formatBookingFullDate(b.completed_at || b.date || b.updated_at),
+          time: displayTime,
+          clientName: baseFields.clientName,
+          clientStatus: baseFields.clientStatus,
+          gender: 'Client',
+          membership: 'TREND Client',
+          specialist: baseFields.specialist,
+          specialistRole: baseFields.specialistRole,
+          type: typeLabel,
+          paymentType: paymentLabel,
+          appointmentCost: formattedPrice,
+          ticketNumber: `#${id.slice(-6).toUpperCase()}`,
+          packagePrice: '₦0',
+          total: formattedPrice,
+        });
+      } else if (status === 'cancelled' || status === 'declined') {
+        cancelled.push({
+          id,
+          title: baseFields.title,
+          duration: baseFields.duration,
+          rating: baseFields.rating,
+          price: formattedPrice,
+          image: resolvedImage,
+          cancelledDate: formatBookingFullDate(b.updated_at || b.date || b.created_at),
+          time: displayTime,
+          clientName: baseFields.clientName,
+          clientStatus: baseFields.clientStatus,
+          gender: 'Client',
+          membership: 'TREND Client',
+          specialist: baseFields.specialist,
+          specialistRole: baseFields.specialistRole,
+          type: typeLabel,
+          paymentType: paymentLabel,
+        });
+      } else if (status === 'awaiting_arrival') {
         awaiting.push({
           ...baseFields,
           status: 'awaiting',
           statusText: 'Awaiting client arrival',
-          appointmentDate: b.date || 'Today',
-          appointmentTime: b.start_time || b.start || 'Now',
+          appointmentDate: displayDate,
+          appointmentTime: displayTime,
           note: b.notes || '',
         });
+      } else if (status === 'upcoming' || status === 'accepted') {
+        if (isStrictlyFutureBookingDate(b.date)) {
+          upcoming.push({
+            id,
+            title: baseFields.title,
+            serviceTitle: baseFields.title,
+            duration: baseFields.duration,
+            rating: baseFields.rating,
+            price: formattedPrice,
+            beginsDate: formatBookingShortDate(b.date),
+            appointmentDate: displayDate,
+            image: resolvedImage,
+            clientName: baseFields.clientName,
+            clientStatus: baseFields.clientStatus,
+            gender: 'Client',
+            membership: 'TREND Client',
+            specialist: baseFields.specialist,
+            specialistRole: baseFields.specialistRole,
+            type: typeLabel,
+            paymentType: paymentLabel,
+            packagePrice: '₦0',
+            total: formattedPrice,
+          });
+        } else {
+          awaiting.push({
+            ...baseFields,
+            status: 'awaiting',
+            statusText: 'Awaiting client arrival',
+            appointmentDate: displayDate,
+            appointmentTime: displayTime,
+            note: b.notes || '',
+          });
+        }
       } else if (status === 'pending') {
         const parsedCreatedAt = b.created_at ? new Date(b.created_at).getTime() : Date.now();
         const createdAt = Number.isFinite(parsedCreatedAt) ? parsedCreatedAt : Date.now();
@@ -148,6 +301,24 @@ export async function hydrateProviderBookingsFromApi(force = false): Promise<voi
       ...ongoingAppointmentsState.filter((a) => !allLiveIds.has(a.id)),
     ];
     notifyOngoing();
+
+    cancelledAppointmentsState = [
+      ...cancelled,
+      ...cancelledAppointmentsState.filter((a) => !allLiveIds.has(a.id)),
+    ];
+    notifyCancelled();
+
+    completedAppointmentsState = [
+      ...completed,
+      ...completedAppointmentsState.filter((a) => !allLiveIds.has(a.id)),
+    ];
+    notifyCompleted();
+
+    upcomingAppointmentsState = [
+      ...upcoming,
+      ...upcomingAppointmentsState.filter((a) => !allLiveIds.has(a.id)),
+    ];
+    notifyUpcoming();
   } catch {
     // Keep local store intact if offline
   }
@@ -436,10 +607,31 @@ export const appointmentStore = {
   },
 
   cancelAppointment: (id: string): boolean => {
+    const target = appointmentsState.find((item) => item.id === id);
     const prevCount = appointmentsState.length;
     appointmentsState = appointmentsState.filter((item) => item.id !== id);
     if (appointmentsState.length !== prevCount) {
       notify();
+      if (target) {
+        cancelledAppointmentStore.addCancelledAppointment({
+          id: target.id,
+          title: target.title,
+          duration: target.duration,
+          rating: target.rating,
+          price: target.price,
+          image: target.image,
+          cancelledDate: formatBookingFullDate(target.date),
+          time: target.time || 'Now',
+          clientName: target.clientName || 'Client',
+          clientStatus: target.clientStatus || 'Verified Client',
+          gender: target.gender || 'Client',
+          membership: target.membership || 'TREND Client',
+          specialist: target.staff || 'Specialist',
+          specialistRole: target.specialistRole || 'Specialist',
+          type: target.appointmentType === 'home-service' ? 'Home Service' : 'In-Person',
+          paymentType: target.paymentType || (target.paymentMethod === 'cash' ? 'Cash Payment' : 'Inter - Bank Transfer'),
+        });
+      }
       getAuthToken('business')
         .then((token) =>
           token ? trendApi.bookings.cancel(id, 'Cancelled by business', 'business') : null
@@ -815,10 +1007,31 @@ export const awaitingAppointmentStore = {
   },
 
   cancelAwaitingAppointment: (id: string): boolean => {
+    const target = awaitingAppointmentsState.find((item) => item.id === id);
     const prevCount = awaitingAppointmentsState.length;
     awaitingAppointmentsState = awaitingAppointmentsState.filter((item) => item.id !== id);
     if (awaitingAppointmentsState.length !== prevCount) {
       notifyAwaiting();
+      if (target) {
+        cancelledAppointmentStore.addCancelledAppointment({
+          id: target.id,
+          title: target.title,
+          duration: target.duration,
+          rating: target.rating,
+          price: target.price,
+          image: target.image,
+          cancelledDate: formatBookingFullDate(target.appointmentDate),
+          time: target.appointmentTime || 'Now',
+          clientName: target.clientName || 'Client',
+          clientStatus: target.clientStatus || 'Verified Client',
+          gender: target.gender || 'Client',
+          membership: target.membership || 'TREND Client',
+          specialist: target.specialist || target.staff || 'Specialist',
+          specialistRole: target.specialistRole || 'Specialist',
+          type: target.appointmentType === 'home-service' ? 'Home Service' : 'In-Person',
+          paymentType: target.paymentMethod === 'cash' ? 'Cash Payment' : 'Inter - Bank Transfer',
+        });
+      }
       getAuthToken('business')
         .then((token) =>
           token ? trendApi.bookings.cancel(id, 'Cancelled by business', 'business') : null
@@ -834,7 +1047,12 @@ export const awaitingAppointmentStore = {
     notifyAwaiting();
   },
 
-  refreshAwaitingAppointments: () => {
+  refreshAwaitingAppointments: async () => {
+    const token = await getAuthToken('business');
+    if (token) {
+      await hydrateProviderBookingsFromApi(true);
+      return;
+    }
     awaitingAppointmentsState = [...DEFAULT_AWAITING_APPOINTMENTS];
     notifyAwaiting();
   },
@@ -865,6 +1083,355 @@ export function useAwaitingAppointments() {
     refreshAwaitingAppointments: awaitingAppointmentStore.refreshAwaitingAppointments,
     clearAwaitingAppointments: awaitingAppointmentStore.clearAwaitingAppointments,
     getAwaitingAppointmentById: awaitingAppointmentStore.getAwaitingAppointmentById,
+  };
+}
+
+// ── Cancelled Appointments Store ────────────────────────────────────────────
+
+export interface CancelledAppointmentItem {
+  id: string;
+  title: string;
+  duration: string;
+  rating: string;
+  price: string;
+  image: any;
+  cancelledDate: string;
+  time: string;
+  clientName: string;
+  clientStatus: string;
+  gender: string;
+  membership: string;
+  specialist: string;
+  specialistRole: string;
+  type: string;
+  paymentType: string;
+}
+
+export const DEFAULT_CANCELLED_APPOINTMENTS: CancelledAppointmentItem[] = [
+  {
+    id: 'canc-201',
+    title: 'Full Men Grooming Package',
+    duration: '1hr 30m',
+    rating: '4.2',
+    price: '₦35,000',
+    image: require('../../assets/images/appointments/hair_cut.jpg'),
+    cancelledDate: '9 May, 2024',
+    time: '11:00 AM',
+    clientName: 'Ibrahim Danjuma',
+    clientStatus: 'New Client',
+    gender: 'Male',
+    membership: 'Joined 2 wks ago',
+    specialist: 'Tunde Adebayo',
+    specialistRole: 'Master Barber',
+    type: 'In-Person',
+    paymentType: 'Inter - Bank Transfer',
+  },
+  {
+    id: 'canc-202',
+    title: 'Deluxe Pedicure & Foot Scrub',
+    duration: '50m',
+    rating: '3.8',
+    price: '₦25,000',
+    image: require('../../assets/images/appointments/nail_art.png'),
+    cancelledDate: '9 May, 2024',
+    time: '01:30 PM',
+    clientName: 'Zainab Aliyu',
+    clientStatus: 'Non Subscriber',
+    gender: 'Female',
+    membership: 'Joined 1 mo ago',
+    specialist: 'Adaeze Nwosu',
+    specialistRole: 'Pedicurist',
+    type: 'Home Service',
+    paymentType: 'Cash Payment',
+  },
+  {
+    id: 'canc-203',
+    title: 'Men Braids & Styling',
+    duration: '2hrs',
+    rating: '4.6',
+    price: '₦32,000',
+    image: require('../../assets/images/appointments/men_braids.jpg'),
+    cancelledDate: '9 May, 2024',
+    time: '04:00 PM',
+    clientName: 'Kelechi Amadi',
+    clientStatus: 'Subscriber Client',
+    gender: 'Male',
+    membership: 'Joined 4 months ago',
+    specialist: 'Aisha Bello',
+    specialistRole: 'Braider',
+    type: 'In-Person',
+    paymentType: 'Card Payment',
+  },
+];
+
+let cancelledAppointmentsState: CancelledAppointmentItem[] = [...DEFAULT_CANCELLED_APPOINTMENTS];
+const cancelledListeners = new Set<() => void>();
+
+function notifyCancelled() {
+  cancelledListeners.forEach((listener) => listener());
+}
+
+export const cancelledAppointmentStore = {
+  getCancelledAppointments: (): CancelledAppointmentItem[] => cancelledAppointmentsState,
+  addCancelledAppointment: (item: CancelledAppointmentItem) => {
+    cancelledAppointmentsState = [
+      item,
+      ...cancelledAppointmentsState.filter((c) => c.id !== item.id),
+    ];
+    notifyCancelled();
+  },
+  refreshCancelledAppointments: async () => {
+    const token = await getAuthToken('business');
+    if (token) {
+      await hydrateProviderBookingsFromApi(true);
+      return;
+    }
+    cancelledAppointmentsState = [...DEFAULT_CANCELLED_APPOINTMENTS];
+    notifyCancelled();
+  },
+};
+
+export function useCancelledAppointments() {
+  const [cancelledAppointments, setCancelledAppointments] = useState<CancelledAppointmentItem[]>(
+    cancelledAppointmentsState
+  );
+
+  useEffect(() => {
+    hydrateProviderBookingsFromApi();
+    const handleUpdate = () => setCancelledAppointments([...cancelledAppointmentsState]);
+    cancelledListeners.add(handleUpdate);
+    return () => {
+      cancelledListeners.delete(handleUpdate);
+    };
+  }, []);
+
+  return {
+    cancelledAppointments,
+    refreshCancelledAppointments: cancelledAppointmentStore.refreshCancelledAppointments,
+  };
+}
+
+// ── Completed Appointments Store ────────────────────────────────────────────
+
+export interface CompletedAppointmentItem {
+  id: string;
+  title: string;
+  serviceTitle: string;
+  duration: string;
+  rating: string;
+  price: string;
+  image: any;
+  completedDate: string;
+  time: string;
+  clientName: string;
+  clientStatus: string;
+  gender: string;
+  membership: string;
+  specialist: string;
+  specialistRole: string;
+  type: string;
+  paymentType: string;
+  appointmentCost: string;
+  ticketNumber: string;
+  packagePrice: string;
+  total: string;
+}
+
+export const DEFAULT_COMPLETED_APPOINTMENTS: CompletedAppointmentItem[] = [
+  {
+    id: 'comp-101',
+    title: 'Men Brade',
+    serviceTitle: 'Men Brade',
+    duration: '1hr',
+    rating: '3.6',
+    price: '₦14,200',
+    image: require('../../assets/images/appointments/men_braids.jpg'),
+    completedDate: '8 June, 2026',
+    time: '9:30am',
+    clientName: 'Samuel Akunne',
+    clientStatus: 'Returning Client',
+    gender: 'Male',
+    membership: '5 Days ago',
+    specialist: 'Bisola Olarewaju',
+    specialistRole: 'Nail Artist',
+    type: 'Home Service',
+    paymentType: 'Inter - Bank Transfer',
+    appointmentCost: '₦50,000',
+    ticketNumber: '#3654376',
+    packagePrice: '₦4,500',
+    total: '₦50,000',
+  },
+  {
+    id: 'comp-102',
+    title: 'Nail Art',
+    serviceTitle: 'Nail Art',
+    duration: '1hr',
+    rating: '5.0',
+    price: '₦14,200',
+    image: require('../../assets/images/appointments/nail_art.png'),
+    completedDate: '8 June, 2026',
+    time: '9:30am',
+    clientName: 'Samuel Akunne',
+    clientStatus: 'Subscriber Client',
+    gender: 'Male',
+    membership: '5 Days ago',
+    specialist: 'Amina Moham..',
+    specialistRole: 'Nail Artist',
+    type: 'In-Person',
+    paymentType: 'Cash Payment',
+    appointmentCost: '₦50,000',
+    ticketNumber: '#3654376',
+    packagePrice: '₦4,500',
+    total: '₦50,000',
+  },
+];
+
+let completedAppointmentsState: CompletedAppointmentItem[] = [...DEFAULT_COMPLETED_APPOINTMENTS];
+const completedListeners = new Set<() => void>();
+
+function notifyCompleted() {
+  completedListeners.forEach((listener) => listener());
+}
+
+export const completedAppointmentStore = {
+  getCompletedAppointments: (): CompletedAppointmentItem[] => completedAppointmentsState,
+  refreshCompletedAppointments: async () => {
+    const token = await getAuthToken('business');
+    if (token) {
+      await hydrateProviderBookingsFromApi(true);
+      return;
+    }
+    completedAppointmentsState = [...DEFAULT_COMPLETED_APPOINTMENTS];
+    notifyCompleted();
+  },
+};
+
+export function useCompletedAppointments() {
+  const [completedAppointments, setCompletedAppointments] = useState<CompletedAppointmentItem[]>(
+    completedAppointmentsState
+  );
+
+  useEffect(() => {
+    hydrateProviderBookingsFromApi();
+    const handleUpdate = () => setCompletedAppointments([...completedAppointmentsState]);
+    completedListeners.add(handleUpdate);
+    return () => {
+      completedListeners.delete(handleUpdate);
+    };
+  }, []);
+
+  return {
+    completedAppointments,
+    refreshCompletedAppointments: completedAppointmentStore.refreshCompletedAppointments,
+  };
+}
+
+// ── Upcoming (Upfront) Appointments Store ───────────────────────────────────
+
+export interface UpcomingAppointmentItem {
+  id: string;
+  title: string;
+  serviceTitle: string;
+  duration: string;
+  rating: string;
+  price: string;
+  beginsDate: string;
+  appointmentDate: string;
+  image: any;
+  clientName: string;
+  clientStatus: string;
+  gender: string;
+  membership: string;
+  specialist: string;
+  specialistRole: string;
+  type: string;
+  paymentType: string;
+  packagePrice: string;
+  total: string;
+}
+
+export const DEFAULT_UPCOMING_APPOINTMENTS: UpcomingAppointmentItem[] = [
+  {
+    id: 'up-101',
+    title: 'Crystal Nail Art',
+    serviceTitle: 'Crystal Nail Art',
+    duration: '1hr',
+    rating: '3.5',
+    price: '₦22,700',
+    beginsDate: 'Oct 1',
+    appointmentDate: '9 May, 2024',
+    image: require('../../assets/images/appointments/nail_art.png'),
+    clientName: 'Samuel Akunne',
+    clientStatus: 'Subscriber Client',
+    gender: 'Male',
+    membership: '5 Days ago',
+    specialist: 'Bisola Olarewaju',
+    specialistRole: 'Nail Artist',
+    type: 'Home Service',
+    paymentType: 'Inter - Bank Transfer',
+    packagePrice: '₦4,500',
+    total: '₦50,000',
+  },
+  {
+    id: 'up-102',
+    title: 'Hair wash',
+    serviceTitle: 'Hair wash',
+    duration: '1hr',
+    rating: '3.5',
+    price: '₦22,700',
+    beginsDate: 'Oct 1',
+    appointmentDate: '9 May, 2024',
+    image: require('../../assets/images/appointments/hair_cut.jpg'),
+    clientName: 'Samuel Akunne',
+    clientStatus: 'Returning Client',
+    gender: 'Male',
+    membership: '5 Days ago',
+    specialist: 'Tunde Adebayo',
+    specialistRole: 'Hair Specialist',
+    type: 'Home Service',
+    paymentType: 'Card Payment',
+    packagePrice: '₦4,500',
+    total: '₦50,000',
+  },
+];
+
+let upcomingAppointmentsState: UpcomingAppointmentItem[] = [...DEFAULT_UPCOMING_APPOINTMENTS];
+const upcomingListeners = new Set<() => void>();
+
+function notifyUpcoming() {
+  upcomingListeners.forEach((listener) => listener());
+}
+
+export const upcomingAppointmentStore = {
+  getUpcomingAppointments: (): UpcomingAppointmentItem[] => upcomingAppointmentsState,
+  refreshUpcomingAppointments: async () => {
+    const token = await getAuthToken('business');
+    if (token) {
+      await hydrateProviderBookingsFromApi(true);
+      return;
+    }
+    upcomingAppointmentsState = [...DEFAULT_UPCOMING_APPOINTMENTS];
+    notifyUpcoming();
+  },
+};
+
+export function useUpcomingAppointments() {
+  const [upcomingAppointments, setUpcomingAppointments] = useState<UpcomingAppointmentItem[]>(
+    upcomingAppointmentsState
+  );
+
+  useEffect(() => {
+    hydrateProviderBookingsFromApi();
+    const handleUpdate = () => setUpcomingAppointments([...upcomingAppointmentsState]);
+    upcomingListeners.add(handleUpdate);
+    return () => {
+      upcomingListeners.delete(handleUpdate);
+    };
+  }, []);
+
+  return {
+    upcomingAppointments,
+    refreshUpcomingAppointments: upcomingAppointmentStore.refreshUpcomingAppointments,
   };
 }
 

@@ -341,7 +341,7 @@ export const ProviderDashboardScreen: React.FC = () => {
     setIsEditModalVisible(false);
   };
 
-  const { services } = useServices();
+  const { services, reloadServices } = useServices();
   const { photos: workPhotos } = useWorkPhotos();
   const { staff: contextStaff, refreshStaff } = useStaffContextStore();
   const { reviews } = useReviews();
@@ -457,6 +457,7 @@ export const ProviderDashboardScreen: React.FC = () => {
       setShowCategoryOverlay(false);
       setShowAddServiceOverlay(false);
       refreshStaff();
+      reloadServices();
 
       // If tutorial is currently in progress (welcome, tour, video, completion), do not show skeleton and do not re-trigger flow
       if (phase !== 'idle' && phase !== 'done') {
@@ -476,7 +477,7 @@ export const ProviderDashboardScreen: React.FC = () => {
         clearTimeout(timer);
         setIsDashboardLoading(true);
       };
-    }, [hasOverlayReturn, phase, refreshStaff])
+    }, [hasOverlayReturn, phase, refreshStaff, reloadServices])
   );
 
   // Trigger tutorial welcome card and spotlight flow ONLY ONCE when arriving from sign-up

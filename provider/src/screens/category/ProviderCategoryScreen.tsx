@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,19 @@ import {
   ScrollView,
   Platform,
   StatusBar,
-  Animated,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSafeRouter } from '../../utils/safeNavigation';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { NativeDockSpacer } from '../../components/NativeDockSpacer';
+import {
+  hydrateProviderBookingsFromApi,
+  useAwaitingAppointments,
+  useCancelledAppointments,
+  useCompletedAppointments,
+  useUpcomingAppointments,
+} from '../../store/appointmentStore';
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
 const FONT_REGULAR = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular';
@@ -203,6 +210,22 @@ export default function ProviderCategoryScreen() {
   const insets = useSafeAreaInsets();
   const [isActionLoading, setIsActionLoading] = useState(false);
 
+  const { cancelledAppointments } = useCancelledAppointments();
+  const { completedAppointments } = useCompletedAppointments();
+  const { upcomingAppointments } = useUpcomingAppointments();
+  const { awaitingAppointments } = useAwaitingAppointments();
+
+  useFocusEffect(
+    useCallback(() => {
+      hydrateProviderBookingsFromApi(true);
+    }, [])
+  );
+
+  const cancelledCount = cancelledAppointments.length;
+  const completedCount = completedAppointments.length;
+  const upcomingCount = upcomingAppointments.length;
+  const awaitingCount = awaitingAppointments.length;
+
   const handleCategoryPress = (targetRoute: string) => {
     setIsActionLoading(true);
     setTimeout(() => {
@@ -267,7 +290,9 @@ export default function ProviderCategoryScreen() {
               {/* Text Info */}
               <View style={styles.textGroup}>
                 <Text style={styles.itemTitle}>Cancelled appointments</Text>
-                <Text style={styles.itemSubtitle}>3 Cancelled appointments</Text>
+                <Text style={styles.itemSubtitle}>
+                  {cancelledCount} Cancelled {cancelledCount === 1 ? 'appointment' : 'appointments'}
+                </Text>
               </View>
             </View>
 
@@ -295,15 +320,19 @@ export default function ProviderCategoryScreen() {
               {/* Text Info */}
               <View style={styles.textGroup}>
                 <Text style={styles.itemTitle}>Completed appointment</Text>
-                <Text style={styles.itemSubtitle}>1 Completed appointment</Text>
+                <Text style={styles.itemSubtitle}>
+                  {completedCount} Completed {completedCount === 1 ? 'appointment' : 'appointments'}
+                </Text>
               </View>
             </View>
 
             {/* Right Group with Badge Indicator */}
             <View style={styles.nextButtonWithBadge}>
-              <View style={styles.badgeIndicator}>
-                <Text style={styles.badgeText}>1</Text>
-              </View>
+              {completedCount > 0 && (
+                <View style={styles.badgeIndicator}>
+                  <Text style={styles.badgeText}>{completedCount}</Text>
+                </View>
+              )}
               <ArrowRight01Icon />
             </View>
           </TouchableOpacity>
@@ -326,7 +355,9 @@ export default function ProviderCategoryScreen() {
               {/* Text Info */}
               <View style={styles.textGroup}>
                 <Text style={styles.itemTitle}>Upcoming appointment</Text>
-                <Text style={styles.itemSubtitle}>2 Upcoming appointments</Text>
+                <Text style={styles.itemSubtitle}>
+                  {upcomingCount} Upcoming {upcomingCount === 1 ? 'appointment' : 'appointments'}
+                </Text>
               </View>
             </View>
 
@@ -354,7 +385,7 @@ export default function ProviderCategoryScreen() {
               {/* Text Info */}
               <View style={styles.textGroup}>
                 <Text style={styles.itemTitle}>Awaiting client arrival</Text>
-                <Text style={styles.itemSubtitle}>1 waiting</Text>
+                <Text style={styles.itemSubtitle}>{awaitingCount} waiting</Text>
               </View>
             </View>
 

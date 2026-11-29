@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   Share,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
@@ -26,6 +26,10 @@ import {
 } from '../../components/ProviderAppointmentFilterModal';
 import { ProviderDateFilterModal } from '../../components/ProviderDateFilterModal';
 import { NoRecordedAppointmentsEmptyState } from '../../components/NoRecordedAppointmentsEmptyState';
+import {
+  hydrateProviderBookingsFromApi,
+  useUpcomingAppointments,
+} from '../../store/appointmentStore';
 
 // ── Master Typography Standards ───────────────────────────────────────────────
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
@@ -276,13 +280,20 @@ export default function ProviderUpcomingAppointmentsScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ title?: string }>();
   const screenTitle = params.title || 'Upfront Appointments';
+  const { upcomingAppointments, refreshUpcomingAppointments } = useUpcomingAppointments();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [dateFilterModalVisible, setDateFilterModalVisible] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('8 June, 2026');
+  const [selectedDate, setSelectedDate] = useState('All Dates');
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      hydrateProviderBookingsFromApi(true);
+    }, [])
+  );
 
   const parsedInitialDate = useMemo(() => {
     const yrMatch = selectedDate.match(/\b(19\d\d|20\d\d)\b/);
@@ -325,7 +336,7 @@ export default function ProviderUpcomingAppointmentsScreen() {
   }, [appliedFilters]);
 
   const filteredAppointments = useMemo(() => {
-    let result = UPCOMING_APPOINTMENTS_DATA;
+    let result = upcomingAppointments;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -342,8 +353,27 @@ export default function ProviderUpcomingAppointmentsScreen() {
       result = result.filter((item) => matchAppointment(item, appliedFilters));
     }
 
+    if (selectedDate && selectedDate.trim().length > 0 && selectedDate !== 'All Dates') {
+      const normSelected = selectedDate.toLowerCase().replace(/,/g, '').trim();
+      result = result.filter((item) => {
+        const itemDate = `${item.appointmentDate || ''} ${item.beginsDate || ''}`
+          .toLowerCase()
+          .replace(/,/g, '')
+          .trim();
+        if (itemDate.includes(normSelected) || normSelected.includes(itemDate)) return true;
+        if (/^\d{4}$/.test(normSelected)) return itemDate.includes(normSelected);
+        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+        const matchedMonth = months.find((m) => normSelected.includes(m));
+        const matchedYear = normSelected.match(/\b(19\d\d|20\d\d)\b/)?.[0];
+        if (matchedMonth && matchedYear) {
+          return itemDate.includes(matchedMonth) && itemDate.includes(matchedYear);
+        }
+        return false;
+      });
+    }
+
     return result;
-  }, [searchQuery, appliedFilters]);
+  }, [upcomingAppointments, searchQuery, appliedFilters, selectedDate]);
 
   const handleShare = async () => {
     try {
@@ -355,12 +385,14 @@ export default function ProviderUpcomingAppointmentsScreen() {
     }
   };
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    try {
+      await refreshUpcomingAppointments();
+    } finally {
       setIsRefreshing(false);
-    }, 400);
-  };
+    }
+  }, [refreshUpcomingAppointments]);
 
   return (
     <SafeAreaView edges={['top']} style={styles.screenContainer}>

@@ -198,66 +198,71 @@ export function notifyServicesChanged() {
  */
 export async function addCreatedService(service: Service): Promise<void> {
   let finalService = service;
-  try {
-    const token = await getAuthToken('business');
-    if (token) {
-      const rawImages = (service.images && service.images.length > 0
-        ? service.images
-        : service.imageUri
-        ? [service.imageUri]
-        : []
-      ).filter((img): img is string => typeof img === 'string' && img.length > 0);
+  const token = await getAuthToken('business');
+  if (token) {
+    const rawImages = (service.images && service.images.length > 0
+      ? service.images
+      : service.imageUri
+      ? [service.imageUri]
+      : []
+    ).filter((img): img is string => typeof img === 'string' && img.length > 0);
 
-      const uploadedUrls: string[] = [];
-      for (let i = 0; i < rawImages.length; i++) {
-        const up = await trendApi.uploads.uploadMedia(
-          rawImages[i],
-          `service_${i + 1}.jpg`,
-          'image/jpeg',
-          'business'
-        );
-        const url = up.data?.url || up.data?.secure_url;
-        if (up.ok && url) {
-          uploadedUrls.push(url);
-        }
+    const uploadedUrls: string[] = [];
+    for (let i = 0; i < rawImages.length; i++) {
+      const candidate = rawImages[i];
+      if (/^https?:\/\//i.test(candidate)) {
+        uploadedUrls.push(candidate);
+        continue;
       }
-
-      const categoryName =
-        typeof service.category === 'string'
-          ? service.category
-          : (service.category as any)?.itemName ||
-            (service.category as any)?.groupName ||
-            service.category?.name ||
-            service.category?.label ||
-            'General';
-
-      const createRes = await trendApi.business.createService({
-        name: service.name,
-        category: categoryName,
-        description: service.description || '',
-        price: Number(service.price || 0),
-        duration: parseDurationToMinutes(service.duration),
-        kind: 'service',
-        images: uploadedUrls,
-        addons: (service.addOns || []).map((a) => ({
-          name: a.name,
-          price: Number(a.price || 0),
-          duration: parseDurationToMinutes(a.duration),
-        })),
-      });
-
-      const createdId = createRes.data?.id || createRes.data?.service?.id;
-      if (createRes.ok && createdId) {
-        finalService = {
-          ...service,
-          id: String(createdId),
-          images: uploadedUrls.length > 0 ? uploadedUrls : service.images,
-          imageUri: uploadedUrls[0] || service.imageUri,
-        };
+      const up = await trendApi.uploads.uploadMedia(
+        candidate,
+        `service_${i + 1}.jpg`,
+        'image/jpeg',
+        'business'
+      );
+      const url = up.data?.url || up.data?.secure_url;
+      if (up.ok && url) {
+        uploadedUrls.push(url);
       }
     }
-  } catch {
-    // Keep local creation intact if offline
+
+    const categoryName =
+      typeof service.category === 'string'
+        ? service.category
+        : (service.category as any)?.itemName ||
+          (service.category as any)?.groupName ||
+          service.category?.name ||
+          service.category?.label ||
+          'General';
+
+    const createRes = await trendApi.business.createService({
+      name: service.name,
+      category: categoryName,
+      description: service.description || '',
+      price: Number(service.price || 0),
+      duration: parseDurationToMinutes(service.duration),
+      kind: 'service',
+      images: uploadedUrls,
+      addons: (service.addOns || []).map((a) => ({
+        name: a.name,
+        price: Number(a.price || 0),
+        duration: parseDurationToMinutes(a.duration),
+      })),
+    });
+
+    if (!createRes.ok) {
+      throw new Error(createRes.error || 'Could not publish service right now. Please try again.');
+    }
+
+    const createdId = createRes.data?.id || createRes.data?.service?.id;
+    if (createdId) {
+      finalService = {
+        ...service,
+        id: String(createdId),
+        images: uploadedUrls.length > 0 ? uploadedUrls : service.images,
+        imageUri: uploadedUrls[0] || service.imageUri,
+      };
+    }
   }
 
   const existing = await loadFromStorage<Service[]>(STORAGE_KEYS.SERVICES_LIST, []);
@@ -299,15 +304,12 @@ export function useServices(options?: { devSample?: boolean }): {
         const res = await trendApi.business.listServices();
         if (res.ok && res.data) {
           const remoteRows = extractArray<any>(res.data, ['services']);
-          if (remoteRows.length > 0) {
-            const remoteMapped = remoteRows
-              .map(mapBackendService)
-              .filter((s) => !deleted.includes(s.id));
-            const remoteIds = new Set(remoteMapped.map((s) => s.id));
-            combined = [...remoteMapped, ...combined.filter((s) => !remoteIds.has(s.id))];
-            setPersistedServices(combined);
-            await saveToStorage(STORAGE_KEYS.SERVICES_LIST, combined);
-          }
+          const remoteMapped = remoteRows
+            .map(mapBackendService)
+            .filter((s) => !deleted.includes(s.id));
+          combined = remoteMapped;
+          setPersistedServices(combined);
+          await saveToStorage(STORAGE_KEYS.SERVICES_LIST, combined);
         }
       }
     } catch {

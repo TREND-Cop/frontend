@@ -1,6 +1,7 @@
 import { useSafeRouter } from '../../utils/safeNavigation';
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -164,6 +165,7 @@ export const ReviewScreen: React.FC = () => {
   const {
     draft,
     removeStaffId,
+    resetDraft,
     isStep1Valid,
     isStep2Valid,
   } = useServiceDraft();
@@ -229,9 +231,18 @@ export const ReviewScreen: React.FC = () => {
     };
     try {
       await addCreatedService(newService);
-    } finally {
+      resetDraft();
       setIsLoading(false);
       safeRouter.resetRoot('/congratulations-service' as any);
+    } catch (err: any) {
+      setIsLoading(false);
+      const message =
+        err?.message || 'Unable to publish your service right now. Please check your connection and try again.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+        window.alert(message);
+      } else {
+        Alert.alert('Publish Failed', message);
+      }
     }
   };
 

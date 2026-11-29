@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Share,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path, Circle } from 'react-native-svg';
@@ -24,6 +25,7 @@ import {
 } from '../../components/ProviderAppointmentFilterModal';
 import { NoPendingAppointmentsEmptyState } from '../../components/NoPendingAppointmentsEmptyState';
 import {
+  hydrateProviderBookingsFromApi,
   useAwaitingAppointments,
   AwaitingAppointmentItem,
 } from '../../store/appointmentStore';
@@ -131,6 +133,12 @@ export default function ProviderAwaitingClientScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<ProviderFilterState | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      hydrateProviderBookingsFromApi(true);
+    }, [])
+  );
+
   // Active filters count
   const activeFiltersCount = useMemo(() => {
     if (!appliedFilters) return 0;
@@ -169,13 +177,14 @@ export default function ProviderAwaitingClientScreen() {
   }, [awaitingAppointments, searchQuery, appliedFilters]);
 
   // Pull-to-refresh
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    refreshAwaitingAppointments();
-    setTimeout(() => {
+    try {
+      await refreshAwaitingAppointments();
+    } finally {
       setIsRefreshing(false);
-    }, 800);
-  };
+    }
+  }, [refreshAwaitingAppointments]);
 
   const countSubtitle = `${filteredAppointments.length} Appointment${filteredAppointments.length === 1 ? '' : 's'} awaiting client`;
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,17 +10,39 @@ import {
   Image,
   LayoutChangeEvent,
   GestureResponderEvent,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Asset } from 'expo-asset';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Path } from 'react-native-svg';
 import { triggerLightHaptic } from '../../utils/haptics';
 
-const DEFAULT_VIDEO_ASPECT = 288 / 580;
+const DEFAULT_VIDEO_ASPECT = 288 / 578;
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
 const FONT_REGULAR = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular';
 const FONT_BUTTON = Platform.OS === 'ios' ? 'Inter' : 'Inter_500Medium';
+
+function resolveWebVideoUri(raw: any): string | null {
+  if (!raw) return null;
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'object') {
+    if (typeof raw.uri === 'string' && raw.uri.length > 0) return raw.uri;
+    if (typeof raw.default === 'string' && raw.default.length > 0) return raw.default;
+  }
+  try {
+    const asset = Asset.fromModule(raw);
+    if (asset?.uri) return asset.uri;
+  } catch {}
+  try {
+    if (typeof Image.resolveAssetSource === 'function') {
+      const resolved = Image.resolveAssetSource(raw);
+      if (resolved?.uri) return resolved.uri;
+    }
+  } catch {}
+  return null;
+}
 
 function WhiteBackArrow({ size = 24 }: { size?: number }) {
   return (
@@ -43,7 +65,7 @@ function WhiteBackArrow({ size = 24 }: { size?: number }) {
   );
 }
 
-function ArrowRightIcon({ size = 24 }: { size?: number }) {
+function ArrowRightIcon({ size = 20 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -122,10 +144,15 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
   videoSources,
   defaultVideoSource,
 }) => {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const webVideoRef = useRef<any>(null);
+
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
   });
+  const [videoAspect, setVideoAspect] = useState<number>(DEFAULT_VIDEO_ASPECT);
   const [progressBarWidth, setProgressBarWidth] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -134,7 +161,6 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
   const stepNumber = step?.stepNumber ?? 1;
   const isFinalStep = stepNumber >= totalSteps;
 
-  // Video source from videoSources map or defaultVideoSource
   const rawVideoSource = useMemo(() => {
     if (videoSources && videoSources[stepNumber] !== undefined) {
       return videoSources[stepNumber];
@@ -142,9 +168,13 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     return defaultVideoSource ?? null;
   }, [videoSources, stepNumber, defaultVideoSource]);
 
-  const videoSource = useMemo(() => {
-    if (!rawVideoSource) return null;
-    if (Platform.OS === 'web') return rawVideoSource;
+  const webVideoUri = useMemo(() => {
+    if (Platform.OS !== 'web') return null;
+    return resolveWebVideoUri(rawVideoSource);
+  }, [rawVideoSource]);
+
+  const nativeVideoSource = useMemo(() => {
+    if (Platform.OS === 'web' || !rawVideoSource || !visible) return null;
     try {
       if (typeof rawVideoSource === 'number') {
         const resolved = Image.resolveAssetSource(rawVideoSource);
@@ -156,11 +186,13 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     } catch {
       return rawVideoSource;
     }
-  }, [rawVideoSource]);
+  }, [rawVideoSource, visible]);
 
-  // Player initialization via expo-video
-  const player = useVideoPlayer(videoSource, (p) => {
-    if (videoSource) {
+  const hasVideo = Platform.OS === 'web' ? Boolean(webVideoUri) : Boolean(nativeVideoSource);
+
+  // Native-only player via expo-video (web uses direct HTML5 <video> for 100% reliable sizing & playback)
+  const player = useVideoPlayer(nativeVideoSource, (p) => {
+    if (Platform.OS !== 'web' && nativeVideoSource) {
       try {
         p.loop = true;
         p.play();
@@ -172,9 +204,53 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     }
   });
 
-  // Track playback time
+  // Reset playback counters when switching steps or closing
   useEffect(() => {
-    if (!player || !videoSource) {
+    setCurrentTime(0);
+    setDuration(0);
+    setVideoAspect(DEFAULT_VIDEO_ASPECT);
+    if (!visible) {
+      setIsPlaying(false);
+    }
+  }, [stepNumber, visible]);
+
+  // Web HTML5 <video> playback lifecycle
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = webVideoRef.current;
+    if (!el) return;
+    if (!visible || !webVideoUri) {
+      try {
+        el.pause();
+      } catch {}
+      setIsPlaying(false);
+      return;
+    }
+    try {
+      el.currentTime = 0;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => setIsPlaying(true))
+          .catch(() => {
+            // Browser blocked unmuted autoplay: paint frame 1 cleanly and show Play button
+            setIsPlaying(false);
+            try {
+              if (el.readyState >= 1 && el.currentTime === 0) {
+                el.currentTime = 0.05;
+              }
+            } catch {}
+          });
+      }
+    } catch {
+      setIsPlaying(false);
+    }
+  }, [visible, webVideoUri]);
+
+  // Native playback time polling
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (!player || !nativeVideoSource || !visible) {
       setCurrentTime(0);
       setDuration(0);
       setIsPlaying(false);
@@ -196,24 +272,31 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     }, 250);
 
     return () => clearInterval(interval);
-  }, [player, videoSource, isPlaying]);
+  }, [player, nativeVideoSource, visible, isPlaying]);
 
-  // Handle app background/foreground
+  // Pause when app goes to background
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState.match(/inactive|background/) && player) {
-        try {
-          player.pause();
-          setIsPlaying(false);
-        } catch {}
+      if (nextAppState.match(/inactive|background/)) {
+        if (Platform.OS === 'web' && webVideoRef.current) {
+          try {
+            webVideoRef.current.pause();
+            setIsPlaying(false);
+          } catch {}
+        } else if (player) {
+          try {
+            player.pause();
+            setIsPlaying(false);
+          } catch {}
+        }
       }
     });
     return () => subscription.remove();
   }, [player]);
 
-  // Pause on unmount or visibility change
+  // Pause native player on hide
   useEffect(() => {
-    if (!visible && player) {
+    if (Platform.OS !== 'web' && !visible && player) {
       try {
         player.pause();
         setIsPlaying(false);
@@ -223,7 +306,7 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
 
   const handleStageLayout = useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    if (width > 0 && height > 0) {
+    if (width > 60 && height > 120) {
       setStageSize((prev) =>
         Math.abs(prev.width - width) < 1 && Math.abs(prev.height - height) < 1
           ? prev
@@ -234,43 +317,84 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
 
   const handleSeekPress = useCallback(
     (e: GestureResponderEvent) => {
-      if (!player || !videoSource || duration <= 0 || progressBarWidth <= 0) return;
+      if (!hasVideo || duration <= 0 || progressBarWidth <= 0) return;
       const x = e.nativeEvent.locationX;
       const ratio = Math.min(1, Math.max(0, x / progressBarWidth));
       const targetTime = ratio * duration;
-      try {
-        player.currentTime = targetTime;
-        setCurrentTime(targetTime);
-      } catch {}
+      if (Platform.OS === 'web' && webVideoRef.current) {
+        try {
+          webVideoRef.current.currentTime = targetTime;
+          setCurrentTime(targetTime);
+        } catch {}
+      } else if (player) {
+        try {
+          player.currentTime = targetTime;
+          setCurrentTime(targetTime);
+        } catch {}
+      }
     },
-    [player, videoSource, duration, progressBarWidth]
+    [player, hasVideo, duration, progressBarWidth]
   );
 
-  // Compute largest centered portrait phone frame that preserves natural aspect ratio (zero stretch)
+  // Guaranteed positive pixel frame dimensions on Frame 0 (never collapses to 0px on web flexbox)
   const fittedFrameStyle = useMemo(() => {
-    if (stageSize.width <= 0 || stageSize.height <= 0) {
-      return { width: '100%' as const, height: '100%' as const, maxWidth: 340 };
-    }
-    const availW = Math.max(0, stageSize.width - 28);
-    const availH = Math.max(0, stageSize.height - 12);
+    const fallbackW = Math.max(220, windowWidth - 28);
+    const fallbackH = Math.max(280, windowHeight - insets.top - insets.bottom - 188);
+
+    const availW = stageSize.width > 60 ? Math.max(200, stageSize.width - 28) : fallbackW;
+    const availH = stageSize.height > 120 ? Math.max(240, stageSize.height - 12) : fallbackH;
+
+    const aspect = videoAspect > 0.2 && videoAspect < 2.5 ? videoAspect : DEFAULT_VIDEO_ASPECT;
     let w = availW;
-    let h = w / DEFAULT_VIDEO_ASPECT;
+    let h = w / aspect;
     if (h > availH) {
       h = availH;
-      w = h * DEFAULT_VIDEO_ASPECT;
+      w = h * aspect;
     }
     return {
-      width: Math.floor(w),
-      height: Math.floor(h),
+      width: Math.max(180, Math.floor(w)),
+      height: Math.max(240, Math.floor(h)),
     };
-  }, [stageSize]);
+  }, [stageSize, windowWidth, windowHeight, insets.top, insets.bottom, videoAspect]);
 
   if (!visible || !step) return null;
 
+  const pauseAll = () => {
+    if (Platform.OS === 'web' && webVideoRef.current) {
+      try {
+        webVideoRef.current.pause();
+      } catch {}
+    } else if (player) {
+      try {
+        player.pause();
+      } catch {}
+    }
+    setIsPlaying(false);
+  };
+
   const togglePlayPause = () => {
     triggerLightHaptic();
-    if (!player || !videoSource) return;
+    if (!hasVideo) return;
 
+    if (Platform.OS === 'web') {
+      const el = webVideoRef.current;
+      if (!el) return;
+      try {
+        if (!el.paused) {
+          el.pause();
+          setIsPlaying(false);
+        } else {
+          const p = el.play();
+          setIsPlaying(true);
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => setIsPlaying(false));
+          }
+        }
+      } catch {}
+      return;
+    }
+
+    if (!player) return;
     try {
       if (isPlaying) {
         player.pause();
@@ -286,21 +410,13 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
 
   const handleBackPress = () => {
     triggerLightHaptic();
-    if (player) {
-      try {
-        player.pause();
-      } catch {}
-    }
+    pauseAll();
     onBack();
   };
 
   const handleNextPress = () => {
     triggerLightHaptic();
-    if (player) {
-      try {
-        player.pause();
-      } catch {}
-    }
+    pauseAll();
     onNext?.();
   };
 
@@ -342,7 +458,58 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
         {/* ── Centered Unstretched Phone Frame Stage ── */}
         <View style={styles.videoArea} onLayout={handleStageLayout}>
           <View style={[styles.videoFrame, fittedFrameStyle]}>
-            {videoSource ? (
+            {Platform.OS === 'web' ? (
+              webVideoUri ? (
+                React.createElement('video', {
+                  key: webVideoUri,
+                  ref: webVideoRef,
+                  src: webVideoUri,
+                  playsInline: true,
+                  preload: 'auto',
+                  loop: true,
+                  controls: false,
+                  onLoadedMetadata: (e: any) => {
+                    const v = e?.currentTarget;
+                    if (v) {
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoAspect(v.videoWidth / v.videoHeight);
+                      }
+                      if (Number.isFinite(v.duration) && v.duration > 0) {
+                        setDuration(v.duration);
+                      }
+                      if (v.paused && v.currentTime === 0) {
+                        try {
+                          v.currentTime = 0.05;
+                        } catch {}
+                      }
+                    }
+                  },
+                  onTimeUpdate: (e: any) => {
+                    const v = e?.currentTarget;
+                    if (v) {
+                      setCurrentTime(v.currentTime || 0);
+                      if (Number.isFinite(v.duration) && v.duration > 0) {
+                        setDuration(v.duration);
+                      }
+                    }
+                  },
+                  onPlay: () => setIsPlaying(true),
+                  onPause: () => setIsPlaying(false),
+                  style: {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    display: 'block',
+                    backgroundColor: '#0A1120',
+                  },
+                })
+              ) : (
+                <View style={styles.videoPlaceholder} />
+              )
+            ) : nativeVideoSource ? (
               <VideoView
                 style={styles.videoPlayer}
                 player={player}
@@ -364,10 +531,10 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
             {/* Center Play overlay only shown while paused so nothing blocks the video during playback */}
             {!isPlaying && (
               <TouchableOpacity
-                activeOpacity={videoSource ? 0.85 : 1}
+                activeOpacity={hasVideo ? 0.85 : 1}
                 style={[
                   styles.centerPlayButton,
-                  !videoSource && styles.centerPlayButtonInert,
+                  !hasVideo && styles.centerPlayButtonInert,
                 ]}
                 onPress={togglePlayPause}
                 accessibilityLabel="Play tutorial video"
