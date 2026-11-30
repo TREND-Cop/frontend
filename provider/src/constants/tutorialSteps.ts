@@ -126,5 +126,5 @@ export const OWNER_TUTORIAL_VIDEOS: Record<number, any> = {
   8: require('../../assets/videos/owner_tutorial_step8_staff_management.mp4'),
   9: require('../../assets/videos/owner_tutorial_step9_business_statistics.mp4'),
   10: require('../../assets/videos/owner_tutorial_step10_client_review.mp4'),
-  11: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
+  11: require('../../assets/videos/owner_tutorial_step11_edit_business_profile.mp4'),
 };

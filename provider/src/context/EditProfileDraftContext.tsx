@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useMemo, useCallback } from
 import { useSafeRouter } from '../utils/safeNavigation';
 import { useProviderOnboarding } from './ProviderOnboardingContext';
 import { businessStore, useBusinessStore } from '../store/businessStore';
+import { trendApi, getAuthToken } from '../api/trendApi';
 import {
   EditableBusinessProfile,
   diffBusinessProfile,
@@ -129,8 +130,51 @@ export const EditProfileDraftProvider: React.FC<{ children: React.ReactNode }> =
     setIsSaving(true);
 
     try {
-      // Mock delay representing saveBusinessProfile(changes)
-      await new Promise((resolve) => setTimeout(resolve, SAVE_PROFILE_MOCK_MS));
+      // Persist changes to live backend when authenticated
+      const token = await getAuthToken('business');
+      if (token) {
+        const parseTime24 = (raw: string, fallback: string) => {
+          const m = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+          if (!m) return fallback;
+          let h = parseInt(m[1], 10);
+          const mins = m[2] ? parseInt(m[2], 10) : 0;
+          const period = m[3].toLowerCase();
+          if (period === 'pm' && h < 12) h += 12;
+          if (period === 'am' && h === 12) h = 0;
+          return `${String(h).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+        };
+        const [openRaw, closeRaw] = String(workingCopy.operatingHours || '').split('-');
+        const open24 = openRaw ? parseTime24(openRaw, '09:00') : '09:00';
+        const close24 = closeRaw ? parseTime24(closeRaw, '18:00') : '18:00';
+        const dayKeyMap: Record<string, string> = {
+          monday: 'mon',
+          tuesday: 'tue',
+          wednesday: 'wed',
+          thursday: 'thu',
+          friday: 'fri',
+          saturday: 'sat',
+          sunday: 'sun',
+        };
+        const hoursPayload: Record<string, [string, string]> = {};
+        const daysStr = String(workingCopy.operatingDays || '').toLowerCase();
+        Object.entries(dayKeyMap).forEach(([full, key]) => {
+          if (daysStr.includes(full)) {
+            hoursPayload[key] = [open24, close24];
+          }
+        });
+
+        await trendApi.business
+          .updateMe({
+            name: workingCopy.businessName,
+            address: workingCopy.address,
+            city: workingCopy.state || workingCopy.country || '',
+            gender: workingCopy.gender || 'Unisex',
+            ...(Object.keys(hoursPayload).length > 0 ? { hours: hoursPayload } : {}),
+          })
+          .catch(() => null);
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, SAVE_PROFILE_MOCK_MS));
+      }
 
       const isNameChanged = changedFields.includes('businessName');
       const newNameChangedAt = isNameChanged ? new Date().toISOString() : savedProfile.nameChangedAt;
