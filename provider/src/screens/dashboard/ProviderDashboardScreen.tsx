@@ -1067,7 +1067,6 @@ export const ProviderDashboardScreen: React.FC = () => {
         step={currentStep}
         onBack={closeVideo}
         onNext={handleNextStep}
-        onSkip={skipTour}
         totalSteps={TUTORIAL_STEPS.length}
         videoSources={OWNER_TUTORIAL_VIDEOS}
       />

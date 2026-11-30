@@ -43,6 +43,7 @@ export interface TimeSegmentInputProps {
   clearable?: boolean;
   onClear?: () => void;
   onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 type ActiveSection = 'hour' | 'minute' | 'period' | null;
@@ -64,6 +65,7 @@ export const TimeSegmentInput: React.FC<TimeSegmentInputProps> = ({
   clearable = false,
   onClear,
   onFocus,
+  onBlur,
 }) => {
   const [activeSection, setActiveSection] = useState<ActiveSection>(null);
   const [hourBuffer, setHourBuffer] = useState<string>('');
@@ -160,7 +162,8 @@ export const TimeSegmentInput: React.FC<TimeSegmentInputProps> = ({
     setActiveSection(null);
     setHourBuffer('');
     setMinuteBuffer('');
-  }, [activeSection, minuteBuffer, value, defaultPeriod, onChange]);
+    onBlur?.();
+  }, [activeSection, minuteBuffer, value, defaultPeriod, onChange, onBlur]);
 
   // ── Typing Engine (State Machine) ──
   const processDigit = useCallback(

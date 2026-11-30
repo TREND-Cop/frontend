@@ -621,6 +621,21 @@ export const trendApi = {
         role: 'business',
       }),
 
+    listReviews: () =>
+      apiRequest<any>('/api/business/reviews', {
+        method: 'GET',
+        auth: true,
+        role: 'business',
+      }),
+
+    replyReview: (id: string, reply: string) =>
+      apiRequest<any>(`/api/business/reviews/${encodeURIComponent(id)}/reply`, {
+        method: 'POST',
+        auth: true,
+        role: 'business',
+        body: { reply },
+      }),
+
     getBalance: () =>
       apiRequest<any>('/api/business/balance', {
         method: 'GET',

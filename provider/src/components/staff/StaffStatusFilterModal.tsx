@@ -197,7 +197,7 @@ export const StaffStatusFilterModal: React.FC<StaffStatusFilterModalProps> = ({
   };
 
   const hasRecent = !!recentFilter && recentFilter !== 'all';
-  const sheetHeight = hasRecent ? 546 : 467;
+  const sheetHeight = hasRecent ? 524 : 467;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -270,6 +270,9 @@ export const StaffStatusFilterModal: React.FC<StaffStatusFilterModalProps> = ({
                         style={styles.recentCloseBtn}
                         onPress={() => {
                           triggerLightHaptic();
+                          if (selectedFilter === recentFilter) {
+                            setSelectedFilter('all');
+                          }
                           onRemoveRecentFilter();
                         }}
                         activeOpacity={0.7}
@@ -281,6 +284,9 @@ export const StaffStatusFilterModal: React.FC<StaffStatusFilterModalProps> = ({
                   </View>
                 </View>
 
+                {/* Crisp divider clearly separating Recently Filtered from other options */}
+                <View style={styles.sectionDivider} />
+
                 {/* 2x2 Grid for Remaining Options (always keeps all 5 filter options accessible without duplicates) */}
                 {(() => {
                   const remainingOptions = (
@@ -289,32 +295,35 @@ export const StaffStatusFilterModal: React.FC<StaffStatusFilterModalProps> = ({
                   const row1 = remainingOptions.slice(0, 2);
                   const row2 = remainingOptions.slice(2, 4);
                   return (
-                    <View style={styles.gridContainer}>
-                      {[row1, row2].map((row, rIdx) => (
-                        <View key={rIdx} style={styles.gridRow}>
-                          {row.map((opt) => (
-                            <TouchableOpacity
-                              key={opt}
-                              style={[
-                                styles.gridChip,
-                                selectedFilter === opt && styles.chipActive,
-                              ]}
-                              onPress={() => handleSelect(opt)}
-                              activeOpacity={0.8}
-                            >
-                              {renderIcon(opt, selectedFilter === opt)}
-                              <Text
+                    <View style={styles.otherFiltersSection}>
+                      <Text style={styles.otherFiltersTitle}>Other Filters</Text>
+                      <View style={styles.gridContainer}>
+                        {[row1, row2].map((row, rIdx) => (
+                          <View key={rIdx} style={styles.gridRow}>
+                            {row.map((opt) => (
+                              <TouchableOpacity
+                                key={opt}
                                 style={[
-                                  styles.chipText,
-                                  selectedFilter === opt && styles.chipTextActive,
+                                  styles.gridChip,
+                                  selectedFilter === opt && styles.chipActive,
                                 ]}
+                                onPress={() => handleSelect(opt)}
+                                activeOpacity={0.8}
                               >
-                                {getFilterLabel(opt)}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      ))}
+                                {renderIcon(opt, selectedFilter === opt)}
+                                <Text
+                                  style={[
+                                    styles.chipText,
+                                    selectedFilter === opt && styles.chipTextActive,
+                                  ]}
+                                >
+                                  {getFilterLabel(opt)}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        ))}
+                      </View>
                     </View>
                   );
                 })()}
@@ -599,13 +608,28 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   recentSection: {
-    gap: 16,
-    marginBottom: 24,
+    gap: 12,
+    marginBottom: 20,
   },
   recentTitle: {
     fontFamily: FONT_MEDIUM,
-    fontSize: 20,
-    lineHeight: 28,
+    fontSize: 16,
+    lineHeight: 24,
+    letterSpacing: 0.2,
+    color: 'rgba(96, 96, 102, 0.96)',
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: 'rgba(235, 235, 245, 0.96)',
+    marginBottom: 20,
+  },
+  otherFiltersSection: {
+    gap: 14,
+  },
+  otherFiltersTitle: {
+    fontFamily: FONT_MEDIUM,
+    fontSize: 16,
+    lineHeight: 24,
     letterSpacing: 0.2,
     color: 'rgba(96, 96, 102, 0.96)',
   },

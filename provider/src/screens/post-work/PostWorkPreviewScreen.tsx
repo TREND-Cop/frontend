@@ -50,9 +50,10 @@ export interface PostWorkPreviewScreenProps {
 export const PostWorkPreviewScreen: React.FC<PostWorkPreviewScreenProps> = ({ isStaff = false }) => {
   const safeRouter = useSafeRouter();
   const insets = useSafeAreaInsets();
-  const { uri } = useLocalSearchParams<{ uri: string }>();
+  const { uri: paramUri } = useLocalSearchParams<{ uri?: string }>();
   const ownerPhotos = useWorkPhotos();
   const staffPhotos = useStaffWorkPhotos();
+  const uri = ownerPhotos.pendingPreviewUri || paramUri || '';
 
   const [isUploading, setIsUploading] = useState(false);
 
@@ -60,6 +61,7 @@ export const PostWorkPreviewScreen: React.FC<PostWorkPreviewScreenProps> = ({ is
   const handleClose = useSingleFlight(() => {
     if (isUploading) return;
     triggerLightHaptic();
+    ownerPhotos.setPendingPreviewUri(null);
     safeRouter.back();
   });
 
@@ -72,13 +74,14 @@ export const PostWorkPreviewScreen: React.FC<PostWorkPreviewScreenProps> = ({ is
     try {
       if (isStaff) {
         await staffPhotos.uploadStaffWorkPhoto(uri);
+        ownerPhotos.setPendingPreviewUri(null);
         safeRouter.replace(STAFF_ROUTES.POST_WORK_SUCCESS as any);
       } else {
         await ownerPhotos.uploadWorkPhoto(uri);
+        ownerPhotos.setPendingPreviewUri(null);
         safeRouter.replace('/post-work/success' as any);
       }
     } catch (e) {
-      // TODO (Backend): handle failure
       setIsUploading(false);
     }
   });

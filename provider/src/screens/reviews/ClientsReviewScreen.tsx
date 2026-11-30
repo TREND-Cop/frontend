@@ -9,6 +9,7 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import Svg, { Path } from 'react-native-svg';
 
@@ -91,6 +92,15 @@ export const ClientsReviewScreen: React.FC<ClientsReviewScreenProps> = ({ isStaf
   const insets = useSafeAreaInsets();
   const ownerReviews = useReviews();
   const staffReviews = useStaffReviews();
+
+  // Refresh live owner reviews whenever Clients Review gains focus
+  useFocusEffect(
+    useCallback(() => {
+      if (!isStaff) {
+        ownerReviews.refreshReviews();
+      }
+    }, [isStaff, ownerReviews.refreshReviews])
+  );
 
   const rawReviews = isStaff ? staffReviews.reviews : ownerReviews.reviews;
   const fallbackReviews = isStaff ? MOCK_SAMPLE_STAFF_REVIEWS : MOCK_SAMPLE_REVIEWS;

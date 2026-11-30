@@ -12,6 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter, useSingleFlight } from '../../utils/safeNavigation';
 import Svg, { Path } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
@@ -119,6 +120,15 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
   const photos = isStaff ? staffPhotos.photos : ownerPhotos.photos;
   const deleteWorkPhotos = isStaff ? staffPhotos.deleteStaffWorkPhotos : ownerPhotos.deleteWorkPhotos;
   const { width: windowWidth } = useWindowDimensions();
+
+  // Refresh live owner work photos whenever this screen gains focus
+  useFocusEffect(
+    useCallback(() => {
+      if (!isStaff) {
+        ownerPhotos.refreshWorkPhotos();
+      }
+    }, [isStaff, ownerPhotos.refreshWorkPhotos])
+  );
 
   // Mode: 'view' | 'select'
   const [mode, setMode] = useState<'view' | 'select'>('view');
@@ -241,11 +251,13 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const uri = result.assets[0].uri;
+        ownerPhotos.setPendingPreviewUri(uri);
         const targetPreview = isStaff ? STAFF_ROUTES.POST_WORK_PREVIEW : '/post-work/preview';
-        safeRouter.push({
-          pathname: targetPreview,
-          params: { uri },
-        } as any);
+        safeRouter.push(
+          uri.length < 1500
+            ? ({ pathname: targetPreview, params: { uri } } as any)
+            : (targetPreview as any)
+        );
       }
     } catch (e) {
       // Handled gracefully without crash
@@ -270,11 +282,13 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const uri = result.assets[0].uri;
+        ownerPhotos.setPendingPreviewUri(uri);
         const targetPreview = isStaff ? STAFF_ROUTES.POST_WORK_PREVIEW : '/post-work/preview';
-        safeRouter.push({
-          pathname: targetPreview,
-          params: { uri },
-        } as any);
+        safeRouter.push(
+          uri.length < 1500
+            ? ({ pathname: targetPreview, params: { uri } } as any)
+            : (targetPreview as any)
+        );
       }
     } catch (e) {
       // Handled gracefully without crash

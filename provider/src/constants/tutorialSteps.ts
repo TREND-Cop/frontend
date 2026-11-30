@@ -122,9 +122,9 @@ export const OWNER_TUTORIAL_VIDEOS: Record<number, any> = {
   4: require('../../assets/videos/owner_tutorial_step4_staff_status.mp4'),
   5: require('../../assets/videos/owner_tutorial_step5_appointment_history.mp4'),
   6: require('../../assets/videos/owner_tutorial_step6_add_service.mp4'),
-  7: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
-  8: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
-  9: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
-  10: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
+  7: require('../../assets/videos/owner_tutorial_step7_post_work.mp4'),
+  8: require('../../assets/videos/owner_tutorial_step8_staff_management.mp4'),
+  9: require('../../assets/videos/owner_tutorial_step9_business_statistics.mp4'),
+  10: require('../../assets/videos/owner_tutorial_step10_client_review.mp4'),
   11: require('../../assets/videos/generate_a_sec_video_on_beau.mp4'),
 };

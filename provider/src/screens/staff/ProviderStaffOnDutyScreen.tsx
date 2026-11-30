@@ -488,11 +488,12 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
     return staffWithStatus;
   }, [staffWithStatus, activeFilter]);
 
+  const hasNoStaff = providerStaff.length === 0;
   const isEmpty = filteredStaff.length === 0;
 
   // Dynamic summary text based on active filter
   const summaryText = useMemo(() => {
-    if (isEmpty || providerStaff.length === 0) return '0 Staff';
+    if (hasNoStaff) return '0 Staff';
     switch (activeFilter) {
       case 'busy':
         return `${busyCount} Busy staff`;
@@ -506,7 +507,50 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
       default:
         return `${availableCount} Available staff, ${busyCount} busy staff`;
     }
-  }, [isEmpty, providerStaff.length, activeFilter, busyCount, breakCount, closedCount, availableCount]);
+  }, [hasNoStaff, activeFilter, busyCount, breakCount, closedCount, availableCount]);
+
+  // Filter-specific empty state copy (distinguishes "0 registered staff" vs "0 matching current filter")
+  const emptyStateCopy = useMemo(() => {
+    if (hasNoStaff || activeFilter === 'all') {
+      return {
+        title: 'No Staff Found',
+        subtitle: 'Add staff members who will provide your services to clients.',
+        isFiltered: false,
+      };
+    }
+    switch (activeFilter) {
+      case 'break':
+        return {
+          title: 'No Staff On Break',
+          subtitle: 'None of your staff members are currently on break.',
+          isFiltered: true,
+        };
+      case 'busy':
+        return {
+          title: 'No Busy Staff',
+          subtitle: 'None of your staff members are currently attending to a client.',
+          isFiltered: true,
+        };
+      case 'closed':
+        return {
+          title: 'No Closed Staff',
+          subtitle: 'None of your staff members are currently closed.',
+          isFiltered: true,
+        };
+      case 'available':
+        return {
+          title: 'No Available Staff',
+          subtitle: 'None of your staff members are currently available.',
+          isFiltered: true,
+        };
+      default:
+        return {
+          title: 'No Staff Found',
+          subtitle: 'No staff members match the selected filter.',
+          isFiltered: true,
+        };
+    }
+  }, [hasNoStaff, activeFilter]);
 
   const handleApplyFilter = (filter: StaffFilterOption) => {
     setActiveFilter(filter);
@@ -520,6 +564,9 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
   };
 
   const handleRemoveRecentFilter = () => {
+    if (activeFilter === recentFilter) {
+      setActiveFilter('all');
+    }
     setRecentFilter(null);
   };
 
@@ -622,24 +669,36 @@ export function ProviderStaffOnDutyScreen({}: ProviderStaffOnDutyScreenProps = {
 
             {/* Frame 1000006541: Title & Description */}
             <View style={styles.emptyTextBlock}>
-              <Text style={styles.emptyTitle}>No Staff Found</Text>
-              <Text style={styles.emptySubtitle}>
-                Add staff members who will provide your services to clients.
-              </Text>
+              <Text style={styles.emptyTitle}>{emptyStateCopy.title}</Text>
+              <Text style={styles.emptySubtitle}>{emptyStateCopy.subtitle}</Text>
             </View>
 
-            {/* Filled action Button: 'Add staff' (319x48px, radius 24px) */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={styles.addStaffButton}
-              onPress={() => {
-                triggerLightHaptic();
-                safeRouter.push('/staff-add');
-              }}
-              accessibilityLabel="Add staff"
-            >
-              <Text style={styles.addStaffButtonText}>Add staff</Text>
-            </TouchableOpacity>
+            {/* Primary CTA: 'Show all staff' when filtered empty, 'Add staff' when business has 0 staff */}
+            {emptyStateCopy.isFiltered ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={styles.addStaffButton}
+                onPress={() => {
+                  triggerLightHaptic();
+                  handleClearFilter();
+                }}
+                accessibilityLabel="Show all staff"
+              >
+                <Text style={styles.addStaffButtonText}>Show all staff</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={styles.addStaffButton}
+                onPress={() => {
+                  triggerLightHaptic();
+                  safeRouter.push('/staff-add');
+                }}
+                accessibilityLabel="Add staff"
+              >
+                <Text style={styles.addStaffButtonText}>Add staff</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           /* ── Populated Staff Cards List (40px gap between cards) ── */

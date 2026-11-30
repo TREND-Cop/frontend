@@ -10,6 +10,7 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
 
 import { useStaffStore, useStaffLoading, StaffMember } from '../../context/StaffContext';
@@ -43,11 +44,18 @@ export const StaffManagementScreen: React.FC = () => {
   const safeRouter = useSafeRouter();
 
   // Shared app-level stores
-  const { staff, ownerIsProvider, setOwnerIsProvider } = useStaffStore();
+  const { staff, ownerIsProvider, setOwnerIsProvider, refreshStaff } = useStaffStore();
   const { ownerProfile } = useProviderOnboarding();
   const { ownerName, ownerPhoto } = useProviderProfile();
   const { resetDraft } = useServiceDraft();
   const isBackendLoading = useStaffLoading();
+
+  // Refresh live staff list from backend whenever Staff Management gains focus
+  useFocusEffect(
+    useCallback(() => {
+      refreshStaff();
+    }, [refreshStaff])
+  );
 
   const resolvedOwnerName =
     ownerProfile?.fullName && ownerProfile.fullName.trim().length > 0

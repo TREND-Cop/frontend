@@ -127,7 +127,6 @@ export interface TutorialVideoModalProps {
   step: TutorialStepLike | null;
   onBack: () => void;
   onNext?: () => void;
-  onSkip?: () => void;
   totalSteps?: number;
   isTour?: boolean;
   customTitle?: string;
@@ -140,7 +139,6 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
   step,
   onBack,
   onNext,
-  onSkip,
   totalSteps = 11,
   isTour = true,
   customTitle,
@@ -465,12 +463,6 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
     onNext?.();
   };
 
-  const handleSkipPress = () => {
-    triggerLightHaptic();
-    pauseAll();
-    onSkip?.();
-  };
-
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
 
   return (
@@ -642,28 +634,14 @@ export const TutorialVideoModal: React.FC<TutorialVideoModalProps> = ({
           </TouchableOpacity>
 
           <View style={styles.controlsRow}>
-            <View style={styles.leftControlsGroup}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={styles.miniPlayButton}
-                onPress={togglePlayPause}
-                accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-              >
-                {isPlaying ? <PauseSymbol small /> : <PlaySymbol small />}
-              </TouchableOpacity>
-
-              {isTour && onSkip && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={styles.skipTourButton}
-                  onPress={handleSkipPress}
-                  accessibilityRole="button"
-                  accessibilityLabel="Skip tutorial"
-                >
-                  <Text style={styles.skipTourText}>Skip</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={styles.miniPlayButton}
+              onPress={togglePlayPause}
+              accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? <PauseSymbol small /> : <PlaySymbol small />}
+            </TouchableOpacity>
 
             {isTour && onNext ? (
               <TouchableOpacity
@@ -883,29 +861,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 6,
-  },
-  leftControlsGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  skipTourButton: {
-    height: 42,
-    paddingHorizontal: 16,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skipTourText: {
-    fontFamily: FONT_BUTTON,
-    fontWeight: '500',
-    fontSize: 14,
-    lineHeight: 20,
-    letterSpacing: 0.15,
-    color: '#FFFFFF',
   },
   miniPlayButton: {
     width: 42,

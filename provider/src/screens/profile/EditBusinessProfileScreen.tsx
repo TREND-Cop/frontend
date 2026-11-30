@@ -371,72 +371,81 @@ export const EditBusinessProfileScreen: React.FC = () => {
             </View>
 
             {/* Field 1: Business Name */}
-            <View style={styles.inputFieldContainer}>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  isNameActive && styles.textInputActive,
-                  isNameLocked && styles.textInputDisabled,
-                  !workingCopy.businessName && styles.textInputPlaceholder,
-                ]}
-                value={workingCopy.businessName}
-                onChangeText={(val) => updateField('businessName', val)}
-                onFocus={() => setFocusedField('businessName')}
-                onBlur={() => setFocusedField(null)}
-                placeholder="Business name"
-                placeholderTextColor="rgba(192, 192, 204, 0.96)"
-                editable={!isNameLocked}
-                accessibilityLabel={
-                  isNameLocked
-                    ? `Business name, ${workingCopy.businessName || 'Business name'}, locked from editing`
-                    : `Business name, ${workingCopy.businessName || 'Business name'}`
-                }
-                accessibilityState={{ disabled: isNameLocked }}
-              />
-              <View style={styles.underline} />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Business Name</Text>
+              <View style={styles.inputFieldContainer}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    isNameActive && styles.textInputActive,
+                    isNameLocked && styles.textInputDisabled,
+                    !workingCopy.businessName && styles.textInputPlaceholder,
+                  ]}
+                  value={workingCopy.businessName}
+                  onChangeText={(val) => updateField('businessName', val)}
+                  onFocus={() => setFocusedField('businessName')}
+                  onBlur={() => setFocusedField(null)}
+                  placeholder="Business name"
+                  placeholderTextColor="rgba(192, 192, 204, 0.96)"
+                  editable={!isNameLocked}
+                  accessibilityLabel={
+                    isNameLocked
+                      ? `Business name, ${workingCopy.businessName || 'Business name'}, locked from editing`
+                      : `Business name, ${workingCopy.businessName || 'Business name'}`
+                  }
+                  accessibilityState={{ disabled: isNameLocked }}
+                />
+                <View style={styles.underline} />
+              </View>
             </View>
 
             {/* Field 2: Operating Hours */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.inputFieldContainer}
-              onPress={() => setShowHoursSheet(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Operating hours, ${workingCopy.operatingHours || 'Operating hours'}`}
-            >
-              <Text
-                style={[
-                  styles.readOnlyText,
-                  isHoursActive && styles.readOnlyTextActive,
-                  !workingCopy.operatingHours && styles.readOnlyPlaceholder,
-                ]}
-                numberOfLines={1}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Business Operating Hours</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.inputFieldContainer}
+                onPress={() => setShowHoursSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Operating hours, ${workingCopy.operatingHours || 'Operating hours'}`}
               >
-                {workingCopy.operatingHours || 'Operating hours'}
-              </Text>
-              <View style={styles.underline} />
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.readOnlyText,
+                    isHoursActive && styles.readOnlyTextActive,
+                    !workingCopy.operatingHours && styles.readOnlyPlaceholder,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {workingCopy.operatingHours || 'Operating hours'}
+                </Text>
+                <View style={styles.underline} />
+              </TouchableOpacity>
+            </View>
 
             {/* Field 3: Operating Days */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.inputFieldContainer}
-              onPress={() => setShowDaysSheet(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Operating days, ${workingCopy.operatingDays || 'Operating days'}`}
-            >
-              <Text
-                style={[
-                  styles.readOnlyText,
-                  isDaysActive && styles.readOnlyTextActive,
-                  !workingCopy.operatingDays && styles.readOnlyPlaceholder,
-                ]}
-                numberOfLines={1}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Business Operating Days</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.inputFieldContainer}
+                onPress={() => setShowDaysSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Operating days, ${workingCopy.operatingDays || 'Operating days'}`}
               >
-                {workingCopy.operatingDays || 'Operating days'}
-              </Text>
-              <View style={styles.underline} />
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.readOnlyText,
+                    isDaysActive && styles.readOnlyTextActive,
+                    !workingCopy.operatingDays && styles.readOnlyPlaceholder,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {workingCopy.operatingDays || 'Operating days'}
+                </Text>
+                <View style={styles.underline} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* ── Section 2: Location ── */}
@@ -449,89 +458,100 @@ export const EditBusinessProfileScreen: React.FC = () => {
             </View>
 
             {/* Field 4: Business Address */}
-            <View style={[styles.inputFieldContainer, styles.addressFieldContainer]}>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  styles.multilineTextInput,
-                  isAddressActive && styles.textInputActive,
-                  !workingCopy.address && styles.textInputPlaceholder,
-                ]}
-                value={workingCopy.address}
-                onChangeText={(val) => updateField('address', val)}
-                onFocus={() => setFocusedField('address')}
-                onBlur={() => setFocusedField(null)}
-                placeholder="Business address"
-                placeholderTextColor="rgba(192, 192, 204, 0.96)"
-                multiline
-                numberOfLines={2}
-                accessibilityLabel={`Business address, ${workingCopy.address || 'Business address'}`}
-              />
-              <View style={styles.underline} />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Business Address</Text>
+              <View style={styles.inputFieldContainer}>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    styles.multilineTextInput,
+                    isAddressActive && styles.textInputActive,
+                    !workingCopy.address && styles.textInputPlaceholder,
+                  ]}
+                  value={workingCopy.address}
+                  onChangeText={(val) => updateField('address', val)}
+                  onFocus={() => setFocusedField('address')}
+                  onBlur={() => setFocusedField(null)}
+                  placeholder="Business address"
+                  placeholderTextColor="rgba(192, 192, 204, 0.96)"
+                  multiline
+                  accessibilityLabel={`Business address, ${workingCopy.address || 'Business address'}`}
+                />
+                <View style={styles.underline} />
+              </View>
             </View>
 
             {/* Field 5: Country */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.inputFieldContainer}
-              onPress={() => setShowCountrySheet(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Country, ${workingCopy.country || 'Country'}`}
-            >
-              <Text
-                style={[
-                  styles.readOnlyText,
-                  isCountryActive && styles.readOnlyTextActive,
-                  !workingCopy.country && styles.readOnlyPlaceholder,
-                ]}
-                numberOfLines={1}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Country</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.inputFieldContainer}
+                onPress={() => setShowCountrySheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Country, ${workingCopy.country || 'Country'}`}
               >
-                {workingCopy.country || 'Country'}
-              </Text>
-              <View style={styles.underline} />
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.readOnlyText,
+                    isCountryActive && styles.readOnlyTextActive,
+                    !workingCopy.country && styles.readOnlyPlaceholder,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {workingCopy.country || 'Country'}
+                </Text>
+                <View style={styles.underline} />
+              </TouchableOpacity>
+            </View>
 
             {/* Field 6: Region / State */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.inputFieldContainer}
-              onPress={() => setShowStateSheet(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Region or State, ${workingCopy.state || 'Region / State'}`}
-            >
-              <Text
-                style={[
-                  styles.readOnlyText,
-                  isStateActive && styles.readOnlyTextActive,
-                  !workingCopy.state && styles.readOnlyPlaceholder,
-                ]}
-                numberOfLines={1}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Region / State</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.inputFieldContainer}
+                onPress={() => setShowStateSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Region or State, ${workingCopy.state || 'Region / State'}`}
               >
-                {workingCopy.state || 'Region / State'}
-              </Text>
-              <View style={styles.underline} />
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.readOnlyText,
+                    isStateActive && styles.readOnlyTextActive,
+                    !workingCopy.state && styles.readOnlyPlaceholder,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {workingCopy.state || 'Region / State'}
+                </Text>
+                <View style={styles.underline} />
+              </TouchableOpacity>
+            </View>
 
             {/* Field 7: What gender can use your business? */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.inputFieldContainer}
-              onPress={() => setShowGenderSheet(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`What gender can use your business?, ${workingCopy.gender || 'What gender can use your business?'}`}
-            >
-              <Text
-                style={[
-                  styles.readOnlyText,
-                  isGenderActive && styles.readOnlyTextActive,
-                  !workingCopy.gender && styles.readOnlyPlaceholder,
-                ]}
-                numberOfLines={1}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>What gender can use your business?</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.inputFieldContainer}
+                onPress={() => setShowGenderSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`What gender can use your business?, ${workingCopy.gender || 'What gender can use your business?'}`}
               >
-                {workingCopy.gender || 'What gender can use your business?'}
-              </Text>
-              <View style={styles.underline} />
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.readOnlyText,
+                    isGenderActive && styles.readOnlyTextActive,
+                    !workingCopy.gender && styles.readOnlyPlaceholder,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {workingCopy.gender || 'What gender can use your business?'}
+                </Text>
+                <View style={styles.underline} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* ── Business Name Lock Notice (Frame E3) ── */}
@@ -771,7 +791,7 @@ const styles = StyleSheet.create({
   /* ── Section Block ── */
   sectionBlock: {
     width: '100%',
-    gap: 40,
+    gap: 28,
   },
   sectionHeader: {
     gap: 8,
@@ -796,13 +816,24 @@ const styles = StyleSheet.create({
     color: 'rgba(96, 96, 102, 0.96)',
     includeFontPadding: false,
   },
+  /* ── Field Group & Label ── */
+  fieldGroup: {
+    width: '100%',
+    gap: 8,
+  },
+  fieldLabel: {
+    fontFamily: FONT_MEDIUM,
+    fontWeight: '500',
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: 0.2,
+    color: 'rgba(0, 8, 20, 0.96)',
+    includeFontPadding: false,
+  },
   /* ── Underline Input Field ── */
   inputFieldContainer: {
     width: '100%',
-    gap: 16,
-  },
-  addressFieldContainer: {
-    minHeight: 64,
+    gap: 12,
   },
   textInput: {
     fontFamily: FONT_REGULAR,
@@ -819,7 +850,7 @@ const styles = StyleSheet.create({
     color: 'rgba(0, 8, 20, 0.96)', // Active text when modified or focused
   },
   multilineTextInput: {
-    minHeight: 48,
+    minHeight: 24,
     textAlignVertical: 'top',
   },
   textInputPlaceholder: {

@@ -759,7 +759,6 @@ function StaffHomeScreenContent() {
         step={currentStep}
         onBack={closeVideo}
         onNext={handleNextStep}
-        onSkip={handleCloseCompletion}
         totalSteps={9}
       />
     </View>

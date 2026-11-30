@@ -208,26 +208,75 @@ export const BusinessPhotosScreen: React.FC = () => {
   // Keyboard and ScrollView management
   const scrollViewRef = useRef<ScrollView>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [hoursFocused, setHoursFocused] = useState(false);
   const isHoursFocusedRef = useRef(false);
-  const formContainerY = useRef<number>(540);
-  const hoursLayoutY = useRef<number>(560);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const formContainerY = useRef<number>(720);
+  const hoursRelativeY = useRef<number>(179);
 
   const scrollToHours = useCallback(() => {
+    const targetY = Math.max(0, formContainerY.current + hoursRelativeY.current - 20);
     scrollViewRef.current?.scrollTo({
-      y: Math.max(0, hoursLayoutY.current - 16),
+      y: targetY,
       animated: true,
     });
   }, []);
 
   const handleFocusHours = useCallback(() => {
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
     isHoursFocusedRef.current = true;
+    setHoursFocused(true);
+    // Scroll immediately and again after paddingBottom expands & mobile keyboard settles
     scrollToHours();
-    setTimeout(scrollToHours, 100);
-    setTimeout(scrollToHours, 250);
-    setTimeout(scrollToHours, 450);
+    setTimeout(scrollToHours, 80);
+    setTimeout(scrollToHours, 220);
+    setTimeout(scrollToHours, 420);
   }, [scrollToHours]);
 
+  const handleBlurHours = useCallback(() => {
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+    }
+    // Small delay prevents padding collapse when switching between Opening & Closing Hours
+    blurTimerRef.current = setTimeout(() => {
+      isHoursFocusedRef.current = false;
+      setHoursFocused(false);
+    }, 250);
+  }, []);
+
   useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const vv = window.visualViewport;
+      const baseHeight = Math.max(window.innerHeight, vv?.height || 0);
+      const handleViewportResize = () => {
+        const currentVisibleHeight = vv ? vv.height : window.innerHeight;
+        const delta = Math.max(0, Math.round(baseHeight - currentVisibleHeight));
+        const kb = delta > 120 ? delta : 0;
+        setKeyboardHeight(kb);
+        if (kb > 0 && isHoursFocusedRef.current) {
+          setTimeout(scrollToHours, 60);
+          setTimeout(scrollToHours, 200);
+        }
+      };
+      vv?.addEventListener('resize', handleViewportResize);
+      window.addEventListener('resize', handleViewportResize);
+      return () => {
+        vv?.removeEventListener('resize', handleViewportResize);
+        window.removeEventListener('resize', handleViewportResize);
+      };
+    }
+
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
@@ -244,6 +293,7 @@ export const BusinessPhotosScreen: React.FC = () => {
     const hideSub = Keyboard.addListener(hideEvent, () => {
       setKeyboardHeight(0);
       isHoursFocusedRef.current = false;
+      setHoursFocused(false);
     });
 
     return () => {
@@ -559,8 +609,8 @@ export const BusinessPhotosScreen: React.FC = () => {
             {
               paddingTop: Math.max(insets.top + 8, 43),
               paddingBottom:
-                keyboardHeight > 0
-                  ? keyboardHeight + 120
+                keyboardHeight > 0 || hoursFocused
+                  ? Math.max(keyboardHeight, hoursFocused ? 360 : 0) + 120
                   : Math.max(insets.bottom + 24, 40),
             },
           ]}
@@ -711,7 +761,7 @@ export const BusinessPhotosScreen: React.FC = () => {
             <View
               style={styles.fieldBlock}
               onLayout={(e) => {
-                hoursLayoutY.current = formContainerY.current + e.nativeEvent.layout.y;
+                hoursRelativeY.current = e.nativeEvent.layout.y;
               }}
             >
               <View style={styles.fieldHeader}>
@@ -735,6 +785,7 @@ export const BusinessPhotosScreen: React.FC = () => {
                       }
                     }}
                     onFocus={handleFocusHours}
+                    onBlur={handleBlurHours}
                     placeholder="0:00 am"
                     label="Opening Hours"
                     error={errors.openingHours}
@@ -756,6 +807,7 @@ export const BusinessPhotosScreen: React.FC = () => {
                       }
                     }}
                     onFocus={handleFocusHours}
+                    onBlur={handleBlurHours}
                     placeholder="0:00 pm"
                     label="Closing Hours"
                     error={errors.closingHours}
