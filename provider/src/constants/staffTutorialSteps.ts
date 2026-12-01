@@ -98,13 +98,13 @@ export const STAFF_TUTORIAL_STEPS: StaffTutorialStep[] = [
  * TODO (Assets): tutorial videos — All sources are empty until asset URLs or files are provided.
  */
 export const STAFF_TUTORIAL_VIDEOS: Record<number, any> = {
-  1: null,
-  2: null,
-  3: null,
-  4: null,
-  5: null,
-  6: null,
-  7: null,
-  8: null,
-  9: null,
+  1: require('../../assets/videos/staff_tutorial_step1_appointments.mp4'),
+  2: require('../../assets/videos/staff_tutorial_step2_in_progress.mp4'),
+  3: require('../../assets/videos/staff_tutorial_step3_cancelled_appointments.mp4'),
+  4: require('../../assets/videos/staff_tutorial_step4_completed_appointments.mp4'),
+  5: require('../../assets/videos/staff_tutorial_step5_personal_data.mp4'),
+  6: require('../../assets/videos/staff_tutorial_step6_timer.mp4'),
+  7: require('../../assets/videos/staff_tutorial_step7_post_work.mp4'),
+  8: require('../../assets/videos/staff_tutorial_step8_personal_statistics.mp4'),
+  9: require('../../assets/videos/staff_tutorial_step9_client_review.mp4'),
 };

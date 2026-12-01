@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -187,7 +188,13 @@ export interface StaffHistoryListScreenProps {
 export function StaffHistoryListScreen({ kind }: StaffHistoryListScreenProps) {
   const insets = useSafeAreaInsets();
   const safeRouter = useSafeRouter();
-  const { appointments } = useStaffAppointments();
+  const { appointments, refreshAppointments } = useStaffAppointments();
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshAppointments();
+    }, [refreshAppointments])
+  );
 
   const isCompleted = kind === 'completed';
   const screenTitle = isCompleted ? 'Completed Appointments' : 'Cancelled Appointments';

@@ -75,10 +75,11 @@ export function StaffAppointmentsScreen() {
   useFocusEffect(
     useCallback(() => {
       setIsFocused(true);
+      refreshAppointments();
       return () => {
         setIsFocused(false);
       };
-    }, [])
+    }, [refreshAppointments])
   );
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 
@@ -87,7 +88,13 @@ function ProgressDashedSpinnerIcon({ size = 16 }: { size?: number }) {
 export function StaffOngoingAppointmentsScreen() {
   const insets = useSafeAreaInsets();
   const safeRouter = useSafeRouter();
-  const { appointments } = useStaffAppointments();
+  const { appointments, refreshAppointments } = useStaffAppointments();
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshAppointments();
+    }, [refreshAppointments])
+  );
 
   // Filter in-progress appointments
   const ongoingList = appointments.filter((a) => a.status === 'in-progress');
