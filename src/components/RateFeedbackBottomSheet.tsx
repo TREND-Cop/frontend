@@ -220,7 +220,7 @@ export const RateFeedbackBottomSheet: React.FC<RateFeedbackBottomSheetProps> = (
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             contentContainerStyle={styles.scrollContent}
             bounces={false}
           >

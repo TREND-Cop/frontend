@@ -141,8 +141,25 @@ export const BusinessLocationScreen: React.FC = () => {
   // Keyboard and scroll handling so inputs/buttons are never obscured
   const scrollViewRef = useRef<ScrollView>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [addressFocused, setAddressFocused] = useState(false);
 
   useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const vv = window.visualViewport;
+      const baseHeight = Math.max(window.innerHeight, vv?.height || 0);
+      const handleViewportResize = () => {
+        const currentVisibleHeight = vv ? vv.height : window.innerHeight;
+        const delta = Math.max(0, Math.round(baseHeight - currentVisibleHeight));
+        setKeyboardHeight(delta > 120 ? delta : 0);
+      };
+      vv?.addEventListener('resize', handleViewportResize);
+      window.addEventListener('resize', handleViewportResize);
+      return () => {
+        vv?.removeEventListener('resize', handleViewportResize);
+        window.removeEventListener('resize', handleViewportResize);
+      };
+    }
+
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
@@ -275,14 +292,14 @@ export const BusinessLocationScreen: React.FC = () => {
             {
               paddingTop: Math.max(insets.top, 24),
               paddingBottom:
-                keyboardHeight > 0
-                  ? keyboardHeight + 80
+                keyboardHeight > 0 || addressFocused
+                  ? Math.max(keyboardHeight, addressFocused ? 300 : 0) + 80
                   : Math.max(insets.bottom, 24) + 16,
             },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* ── Unified Step Progress Header (Step 3 of 4) ── */}
           <StepProgressHeader
@@ -362,7 +379,10 @@ export const BusinessLocationScreen: React.FC = () => {
                 ]}
               >
                 <TextInput
-                  style={styles.addressInput}
+                  style={[
+                    styles.addressInput,
+                    Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : null,
+                  ]}
                   placeholder="Eg. Off 1124 Adamu Cresent,Jahi Abuja."
                   placeholderTextColor="rgba(192, 192, 204, 0.96)"
                   value={address}
@@ -371,11 +391,13 @@ export const BusinessLocationScreen: React.FC = () => {
                     if (errors.address) setErrors((prev) => ({ ...prev, address: undefined }));
                   }}
                   onFocus={() => {
+                    setAddressFocused(true);
                     // Smoothly scroll address and fields into view above virtual keyboard
                     setTimeout(() => {
-                      scrollViewRef.current?.scrollTo({ y: 280, animated: true });
+                      scrollViewRef.current?.scrollTo({ y: 260, animated: true });
                     }, 120);
                   }}
+                  onBlur={() => setAddressFocused(false)}
                   autoCapitalize="words"
                 />
               </View>

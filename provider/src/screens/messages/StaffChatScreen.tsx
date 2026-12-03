@@ -276,7 +276,7 @@ export function StaffChatScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       >
         {messages.length === 0 ? (
           /* Screen 5: Empty Chat State */

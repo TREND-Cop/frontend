@@ -270,7 +270,7 @@ export default function ProviderAwaitingClientScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}

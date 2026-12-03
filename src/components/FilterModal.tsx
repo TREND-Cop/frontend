@@ -624,7 +624,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
               { paddingBottom: isKeyboardVisible ? 240 : 48 },
             ]}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             scrollEnabled={!isDragging}
           >
             {/* ── Dynamic Recent Filtered Section ── */}

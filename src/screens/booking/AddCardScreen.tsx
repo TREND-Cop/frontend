@@ -442,7 +442,7 @@ export const AddCardScreen = ({ navigation }: { navigation?: any }) => {
           style={{ flex: 1 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: (isKeyboardVisible ? 320 : 130) + bottomInset },

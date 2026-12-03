@@ -544,7 +544,7 @@ export const EditServiceScreen: React.FC = () => {
             { paddingBottom: (keyboardHeight > 0 ? keyboardHeight : 340) + 160 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* ── 1. Add service image (6 slots, no subtitle, NO ✕ badge) ── */}

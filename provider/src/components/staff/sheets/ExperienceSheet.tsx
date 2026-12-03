@@ -291,7 +291,7 @@ export const ExperienceSheet: React.FC<ExperienceSheetProps> = ({
             ref={scrollViewRef}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             showsVerticalScrollIndicator={false}
           >
             {/* ── 2. Edit Mode: Current Experience Section (Frame E3) ── */}

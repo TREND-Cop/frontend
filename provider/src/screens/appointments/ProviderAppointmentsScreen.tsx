@@ -243,7 +243,7 @@ export const ProviderAppointmentsScreen: React.FC = () => {
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         refreshControl={
           <RefreshControl
             refreshing={false}

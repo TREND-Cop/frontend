@@ -315,7 +315,7 @@ export const BookingReviewScreen = ({ navigation }: { navigation?: any }) => {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
         {/* ─── Stepper Progress Indicator (3 steps: Day / Time -> Specialist -> Review) ──── */}
         <BookingProgressStepper currentStep={3} />

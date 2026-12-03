@@ -259,7 +259,7 @@ export const BusinessOwnerProfileScreen: React.FC<BusinessOwnerProfileScreenProp
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           <View style={styles.topContent}>
             {/* ── Unified Step Progress Header (Step 1 of 4) ── */}

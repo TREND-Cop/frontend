@@ -119,7 +119,7 @@ export const ChangePhoneNumberScreen: React.FC = () => {
             { paddingBottom: isKeyboardVisible ? 320 : 24 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* Field 1: Current Phone Number (Figma: height 88px, gap 16px) */}

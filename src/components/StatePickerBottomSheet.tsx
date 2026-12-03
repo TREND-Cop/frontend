@@ -174,7 +174,7 @@ export const StatePickerBottomSheet: React.FC<StatePickerBottomSheetProps> = ({
             keyExtractor={(item, index) => `${item.name}-${index}`}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             contentContainerStyle={[styles.listContent, { paddingBottom: hasDock ? dockHeight + 16 : 24 }]}
             renderItem={({ item }) => {
               const isSelected =

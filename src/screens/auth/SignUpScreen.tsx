@@ -271,7 +271,7 @@ export const SignUpScreen = ({ navigation }: { navigation?: any }) => {
             },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* ── Sign Up Header (Figma: width 278px, height 64px, gap 8px) ── */}

@@ -228,7 +228,7 @@ export const UsernameScreen = ({ navigation }: { navigation?: any }) => {
             { paddingBottom: isKeyboardVisible ? 320 : 40 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* ─── Header ─────────────────────────────────────────────────── */}

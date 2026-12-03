@@ -128,7 +128,7 @@ export const CountryPickerBottomSheet: React.FC<CountryPickerBottomSheetProps> =
             keyExtractor={(item) => item.name}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             contentContainerStyle={[styles.listContent, { paddingBottom: hasDock ? dockHeight + 16 : 24 }]}
             renderItem={({ item }) => {
               const isSelected = item.name === selectedCountryName;

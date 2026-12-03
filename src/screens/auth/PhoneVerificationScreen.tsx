@@ -241,7 +241,7 @@ export const PhoneVerificationScreen = ({
             { paddingBottom: isKeyboardVisible ? 220 : 16 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* Top Bar with Back Button */}

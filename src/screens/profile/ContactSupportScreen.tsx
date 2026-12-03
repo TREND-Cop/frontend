@@ -620,7 +620,7 @@ export const ContactSupportScreen: React.FC = () => {
             { paddingBottom: isKeyboardVisible ? 360 : 24 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* Field 1: Complain Title (Figma: height 88px, gap 16px) */}

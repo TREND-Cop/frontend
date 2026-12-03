@@ -493,7 +493,7 @@ export const PayoutsFormScreen: React.FC = () => {
             { paddingBottom: Math.max(insets.bottom + 48, 64) },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {/* ── InfoBanner Tag (358px wide x 72px high, green tint #EEF8EE 0.8, top: 132px, 24px below header) ── */}

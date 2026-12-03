@@ -369,7 +369,7 @@ export const StaffRoleSheet: React.FC<StaffRoleSheetProps> = ({
               keyExtractor={(item) => item.id}
               stickySectionHeadersEnabled={false}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.listContent}
               renderSectionHeader={({ section: { id, title, isFirst } }) => (

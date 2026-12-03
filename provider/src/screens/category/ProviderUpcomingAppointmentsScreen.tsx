@@ -490,7 +490,7 @@ export default function ProviderUpcomingAppointmentsScreen() {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}

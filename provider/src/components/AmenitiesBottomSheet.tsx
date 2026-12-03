@@ -399,7 +399,7 @@ export const AmenitiesBottomSheet: React.FC<AmenitiesBottomSheetProps> = ({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           >
             {AMENITY_CATEGORIES.map((category) => (
               <View key={category.title} style={styles.categorySection}>

@@ -353,7 +353,7 @@ export function ProviderOngoingAppointmentsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       >
         {isEmpty ? (
           /* ── Screen 1 & 2: Empty State (1:1 Figma & Mockup) ── */

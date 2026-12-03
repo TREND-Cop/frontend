@@ -196,7 +196,7 @@ export const TwoStepVerificationScreen: React.FC = () => {
             { paddingBottom: isKeyboardVisible ? 320 : 24 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
           {step === 'toggle' ? (

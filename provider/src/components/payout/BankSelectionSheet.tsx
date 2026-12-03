@@ -219,7 +219,7 @@ export const BankSelectionSheet: React.FC<BankSelectionSheetProps> = ({
             style={styles.bankListScroll}
             contentContainerStyle={styles.bankListContent}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             showsVerticalScrollIndicator={false}
           >
             {filteredBanks.map((bank, index) => {

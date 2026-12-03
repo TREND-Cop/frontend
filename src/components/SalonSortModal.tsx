@@ -452,7 +452,7 @@ export const SalonSortModal: React.FC<SalonSortModalProps> = ({
               { paddingBottom: isKeyboardVisible ? 240 : 40 },
             ]}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           >
             {/* ── Dynamic Recent Filtered Section (Figma: recent filters) ─────── */}
             {recentFilterList.length > 0 && (

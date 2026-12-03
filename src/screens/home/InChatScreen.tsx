@@ -303,7 +303,7 @@ export const InChatScreen = () => {
           contentContainerStyle={styles.chatScrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           onContentSizeChange={() => scrollToBottom(50)}
         >
           {messages.map((msg) => {

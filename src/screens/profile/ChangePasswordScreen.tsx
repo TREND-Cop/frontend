@@ -219,7 +219,7 @@ export const ChangePasswordScreen: React.FC = () => {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* Field 1: Current Password */}
           <View style={styles.inputGroup}>

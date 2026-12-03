@@ -340,7 +340,7 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
                 { paddingBottom: 24 },
               ]}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
               bounces={false}
             >
               {/* Option 1: Environment */}

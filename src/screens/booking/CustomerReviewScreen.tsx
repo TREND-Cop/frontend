@@ -370,7 +370,7 @@ export const CustomerReviewScreen = () => {
           ref={scrollViewRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: (isKeyboardVisible ? 360 : 120) + bottomInset },

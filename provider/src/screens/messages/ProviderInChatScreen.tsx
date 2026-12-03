@@ -349,7 +349,7 @@ export function ProviderInChatScreen() {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {messages.length === 0 ? (
             /* ── 1:1 Figma Empty Message In-Chat State ── */

@@ -339,7 +339,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* ── Header Frame (358px x 96px, gap: 16px) ── */}
           <View style={styles.header}>

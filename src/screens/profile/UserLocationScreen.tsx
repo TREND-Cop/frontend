@@ -159,7 +159,7 @@ export function UserLocationScreen() {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* Field 1: Country (Figma: height 88px, label 24px, gap 16px, box 48px) */}
           <View style={styles.inputGroup}>

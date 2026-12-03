@@ -508,7 +508,7 @@ export default function ProviderCompletedAppointmentsScreen() {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           <NoRecordedAppointmentsEmptyState />
         </ScrollView>
@@ -530,7 +530,7 @@ export default function ProviderCompletedAppointmentsScreen() {
           }
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           <View style={styles.cardsList}>
             {filteredAppointments.map((item) => (

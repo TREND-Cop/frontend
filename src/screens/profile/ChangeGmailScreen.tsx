@@ -240,7 +240,7 @@ export const ChangeGmailScreen: React.FC = () => {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* Subtitle Description (Figma: top 132px, 358px wide, 14px SF Pro 400, line-height 20px) */}
           <Text style={styles.descriptionText}>

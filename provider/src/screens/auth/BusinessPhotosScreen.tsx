@@ -631,7 +631,7 @@ export const BusinessPhotosScreen: React.FC = () => {
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* ── Unified Step Progress Header (Step 4 of 4) ── */}
           <StepProgressHeader

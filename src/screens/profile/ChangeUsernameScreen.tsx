@@ -156,7 +156,7 @@ export const ChangeUsernameScreen = () => {
             { paddingBottom: isKeyboardVisible ? 320 : 24 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         >
           {/* Field 1: Current Username (Read-Only) */}
           <View style={styles.inputGroup}>
