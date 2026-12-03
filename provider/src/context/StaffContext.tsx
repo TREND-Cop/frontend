@@ -363,7 +363,7 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let uploadedPhotoUrl: string | undefined;
         if (photoUri && !photoUri.startsWith('http')) {
           const up = await trendApi.uploads
-            .uploadMedia(photoUri, 'staff_avatar.jpg', 'image/jpeg', 'business')
+            .uploadMedia(photoUri, 'staff_avatar.jpg', 'image/jpeg', 'business', 'avatar')
             .catch(() => null);
           uploadedPhotoUrl = up?.data?.url || up?.data?.secure_url;
         }

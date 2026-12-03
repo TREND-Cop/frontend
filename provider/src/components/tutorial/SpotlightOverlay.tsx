@@ -161,6 +161,22 @@ function TutorialBubbleIcon({
           resizeMode="contain"
         />
       );
+    case 'cancelled-circle':
+      return (
+        <Image
+          source={require('../../../assets/images/dashboard/cancelled_appointments_x.png')}
+          style={styles.bubbleIconImage}
+          resizeMode="contain"
+        />
+      );
+    case 'completed-circle':
+      return (
+        <Image
+          source={require('../../../assets/images/dashboard/completed_appointments_check.png')}
+          style={styles.bubbleIconImage}
+          resizeMode="contain"
+        />
+      );
     case 'user-multiple':
       return (
         <Image

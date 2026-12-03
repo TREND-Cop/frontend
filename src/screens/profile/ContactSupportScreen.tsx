@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Camera, X } from 'lucide-react-native';
 import { useSafeRouter } from '../../utils/safeNavigation';
 import { SafeImage } from '../../components/ui/SafeImage';
+import { trendApi, getAuthToken } from '../../api/trendApi';
 import * as ImagePicker from 'expo-image-picker';
 
 const CONFETTI_IMAGE = require('../../../assets/images/custom/booking_success_confetti.png');
@@ -158,13 +159,35 @@ export const ContactSupportScreen: React.FC = () => {
     setPhotos(photos.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!complainTitle.trim()) {
       setTitleError('Complain tittle is missing, please add tittle.');
       return;
     }
 
     setTitleError(null);
+    const reason = complainTitle.trim();
+    const details = complainBox.trim();
+    const firstPhoto = photos[0];
+
+    try {
+      const token = await getAuthToken();
+      if (token) {
+        let uploadedUrl: string | null = null;
+        if (firstPhoto) {
+          const up = await trendApi.uploads.uploadMedia(firstPhoto, 'support.jpg', 'image/jpeg');
+          if (up.ok && up.data?.url) uploadedUrl = String(up.data.url);
+        }
+        await trendApi.reports.submit({
+          category: 'support',
+          reason,
+          details,
+          media_url: uploadedUrl,
+        });
+      }
+    } catch {
+      // Keep confirmation flow resilient if offline
+    }
     setIsSuccess(true);
   };
 

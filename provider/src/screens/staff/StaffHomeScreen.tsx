@@ -375,7 +375,7 @@ function StaffHomeScreenContent() {
               label="Cancelled"
               icon={
                 <Image
-                  source={require('../../../assets/images/dashboard/my_staffs_group.png')}
+                  source={require('../../../assets/images/dashboard/cancelled_appointments_x.png')}
                   style={styles.cancelledIconImage}
                   resizeMode="contain"
                 />
@@ -397,7 +397,7 @@ function StaffHomeScreenContent() {
               label="Completed"
               icon={
                 <Image
-                  source={require('../../../assets/images/dashboard/categories_grid.png')}
+                  source={require('../../../assets/images/dashboard/completed_appointments_check.png')}
                   style={styles.completedIconImage}
                   resizeMode="contain"
                 />
@@ -877,8 +877,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '67.75deg' }],
   },
   cancelledIconImage: {
-    width: 32,
-    height: 32,
+    width: 26,
+    height: 26,
   },
   completedIconImage: {
     width: 26,

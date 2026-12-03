@@ -243,6 +243,10 @@ export const trendApi = {
       email?: string;
       phone?: string;
       password: string;
+      gender?: string;
+      country?: string;
+      state?: string;
+      address?: string;
     }) => {
       const res = await apiRequest<any>('/api/auth/register', {
         method: 'POST',
@@ -256,7 +260,12 @@ export const trendApi = {
       return res;
     },
 
-    checkExists: (payload: { phone?: string; email?: string }) =>
+    checkExists: (payload: {
+      phone?: string;
+      email?: string;
+      role?: 'client' | 'business';
+      step?: string;
+    }) =>
       apiRequest<{ exists: boolean; field?: string; message?: string }>('/api/auth/check-exists', {
         method: 'POST',
         auth: false,
@@ -541,5 +550,29 @@ export const trendApi = {
 
     list: (query?: { status?: string }) =>
       apiRequest<any>('/api/payments', { method: 'GET', auth: true, query }),
+  },
+
+  reports: {
+    submit: (payload: {
+      category?: string;
+      target_type?: string;
+      target_id?: string;
+      target_name?: string;
+      reason: string;
+      details?: string;
+      media_url?: string | null;
+    }) =>
+      apiRequest<any>('/api/reports', {
+        method: 'POST',
+        auth: true,
+        body: payload,
+      }),
+
+    reportReview: (reviewId: string, payload: { reason: string; details?: string }) =>
+      apiRequest<any>(`/api/reviews/${encodeURIComponent(reviewId)}/report`, {
+        method: 'POST',
+        auth: true,
+        body: payload,
+      }),
   },
 };

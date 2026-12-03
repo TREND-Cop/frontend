@@ -149,8 +149,22 @@ export function ProviderMessagesScreen() {
     (conv: Conversation) => {
       markConversationRead(conv.id);
       const member = staff.find((s) => s.id === conv.staffId);
-      const fallbackName = (conv as any).partnerName || (conv.kind === 'Staff' ? 'Staff Member' : 'Client');
-      const fallbackRole = (conv as any).partnerRole === 'client' ? 'Customer' : conv.kind === 'Staff' ? 'Staff' : 'Customer';
+      const fallbackName =
+        (conv as any).partnerName ||
+        (conv.id === 'trend_support'
+          ? 'TREND Support'
+          : conv.kind === 'Staff'
+            ? 'Staff Member'
+            : 'Client');
+      const partnerRole = (conv as any).partnerRole;
+      const fallbackRole =
+        partnerRole === 'support' || conv.id === 'trend_support'
+          ? 'Official Support'
+          : partnerRole === 'client'
+            ? 'Customer'
+            : conv.kind === 'Staff'
+              ? 'Staff'
+              : 'Customer';
       safeRouter.push({
         pathname: '/chat' as any,
         params: {
@@ -206,7 +220,8 @@ export function ProviderMessagesScreen() {
 
     return conversations.filter((conv) => {
       const staffMember = staffMap.get(conv.staffId);
-      const name = staffMember ? staffMember.name.toLowerCase() : '';
+      const rawName = staffMember?.name || (conv as any).partnerName || (conv.id === 'trend_support' ? 'TREND Support' : '');
+      const name = String(rawName).toLowerCase();
       const words = name.split(/\s+/);
       return words.some((word) => word.startsWith(trimmed)) || name.includes(trimmed);
     });
@@ -350,11 +365,20 @@ export function ProviderMessagesScreen() {
           >
             {(isSearchMode ? filteredConversations : conversations).map((conv, index, arr) => {
               const staffMember = staffMap.get(conv.staffId);
-              const displayName = staffMember?.name || 'Staff Member';
+              const isSupport =
+                (conv as any).partnerRole === 'support' || conv.id === 'trend_support';
+              const isClient = (conv as any).partnerRole === 'client';
+              const displayName =
+                staffMember?.name ||
+                (conv as any).partnerName ||
+                (isSupport ? 'TREND Support' : 'Staff Member');
+              const tagLabel = isSupport ? 'TREND' : isClient ? 'Client' : 'Staff';
               const avatarSource = staffMember?.photoUri
                 ? (typeof staffMember.photoUri === 'string' ? { uri: staffMember.photoUri } : staffMember.photoUri)
                 : staffMember?.avatarUri
                 ? (typeof staffMember.avatarUri === 'string' ? { uri: staffMember.avatarUri } : staffMember.avatarUri)
+                : (conv as any).partnerImage
+                ? { uri: (conv as any).partnerImage }
                 : DEFAULT_AVATAR;
 
               return (
@@ -369,7 +393,7 @@ export function ProviderMessagesScreen() {
 
                     {/* Content and Meta */}
                     <View style={styles.messageContentBlock}>
-                      {/* Left: Name, Staff Tag, Preview */}
+                      {/* Left: Name, Tag, Preview */}
                       <View style={styles.textColumn}>
                         <View style={styles.nameAndTagRow}>
                           {renderHighlightedName(displayName, searchQuery)}
@@ -377,9 +401,9 @@ export function ProviderMessagesScreen() {
                           {/* Line 143: Decorative separator */}
                           <View style={styles.verticalSeparator} />
 
-                          {/* Green "Staff" Tag */}
+                          {/* Role Tag (TREND / Client / Staff) */}
                           <View style={styles.staffTag}>
-                            <Text style={styles.staffTagText}>Staff</Text>
+                            <Text style={styles.staffTagText}>{tagLabel}</Text>
                           </View>
                         </View>
 

@@ -120,7 +120,8 @@ export const WorkPhotosProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             uri,
             `work_${Date.now()}.jpg`,
             'image/jpeg',
-            'business'
+            'business',
+            'portfolio_photo'
           );
           const uploadedUrl = up.data?.url || up.data?.secure_url;
           if (up.ok && uploadedUrl) {

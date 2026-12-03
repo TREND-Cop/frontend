@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
+
+let lastFlaggedNoticeAt = 0;
 
 const DEFAULT_API_BASE_URL = 'https://backend.trend-api.workers.dev';
 
@@ -292,7 +294,12 @@ export const trendApi = {
   health: () => apiRequest<{ ok: boolean; time?: string }>('/api/health', { auth: false }),
 
   auth: {
-    checkExists: (payload: { phone?: string; email?: string }) =>
+    checkExists: (payload: {
+      phone?: string;
+      email?: string;
+      role?: 'client' | 'business';
+      step?: string;
+    }) =>
       apiRequest<{ exists: boolean; field?: string; message?: string }>('/api/auth/check-exists', {
         method: 'POST',
         auth: false,
@@ -422,7 +429,8 @@ export const trendApi = {
       uri: string,
       filename = 'upload.jpg',
       mimeType = 'image/jpeg',
-      role?: ProviderAuthRole
+      role?: ProviderAuthRole,
+      context?: 'salon_photo' | 'service_photo' | 'portfolio_photo' | 'logo' | 'avatar' | 'chat' | 'report'
     ) => {
       if (!uri) {
         return { ok: false, status: 0, data: null, error: 'Missing file URI' } as ApiResponse<any>;
@@ -446,13 +454,40 @@ export const trendApi = {
           type: mimeType,
         } as any);
       }
-      return apiRequest<{ url?: string; secure_url?: string }>('/api/uploads', {
+      if (context) {
+        formData.append('context', context);
+      }
+      const res = await apiRequest<{
+        url?: string;
+        secure_url?: string;
+        flagged?: boolean;
+        moderation_status?: string;
+        ai_score?: number;
+        notice?: string;
+        code?: string;
+      }>('/api/uploads', {
         method: 'POST',
         auth: true,
         role,
         body: formData,
         timeoutMs: 30000,
       });
+      if (
+        res.ok &&
+        (res.data?.flagged || res.data?.moderation_status === 'pending_review') &&
+        Date.now() - lastFlaggedNoticeAt > 5000
+      ) {
+        lastFlaggedNoticeAt = Date.now();
+        const msg =
+          res.data?.notice ||
+          'One image has been flagged because it looks AI-generated. Our moderation team will inspect it in less than a minute — you can continue uploading your other photos.';
+        if (Platform.OS !== 'web') {
+          Alert.alert('Photo Flagged for Quick Review', msg);
+        } else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert(msg);
+        }
+      }
+      return res;
     },
   },
 
@@ -654,6 +689,7 @@ export const trendApi = {
       bank_name: string;
       account_number: string;
       account_name: string;
+      bank_type?: string;
     }) =>
       apiRequest<any>('/api/business/payout', {
         method: 'PUT',
@@ -900,6 +936,39 @@ export const trendApi = {
         auth: true,
         role: 'business',
         query,
+      }),
+  },
+
+  reports: {
+    submit: (
+      payload: {
+        category?: string;
+        target_type?: string;
+        target_id?: string;
+        target_name?: string;
+        reason: string;
+        details?: string;
+        media_url?: string | null;
+      },
+      role: ProviderAuthRole = 'business'
+    ) =>
+      apiRequest<any>('/api/reports', {
+        method: 'POST',
+        auth: true,
+        role,
+        body: payload,
+      }),
+
+    reportReview: (
+      reviewId: string,
+      payload: { reason: string; details?: string },
+      role: ProviderAuthRole = 'business'
+    ) =>
+      apiRequest<any>(`/api/reviews/${encodeURIComponent(reviewId)}/report`, {
+        method: 'POST',
+        auth: true,
+        role,
+        body: payload,
       }),
   },
 };

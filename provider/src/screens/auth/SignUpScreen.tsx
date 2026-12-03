@@ -208,7 +208,11 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
     // Verify against live backend immediately after inputting credentials so duplicates never reach Step 4
     setIsSubmitting(true);
     try {
-      const existsRes = await trendApi.auth.checkExists({ phone: fullPhone });
+      const existsRes = await trendApi.auth.checkExists({
+        phone: fullPhone,
+        role: 'business',
+        step: 'phone_password',
+      });
       if (existsRes.ok && existsRes.data?.exists) {
         setPhoneError(existsRes.data.message || 'Account already exists, please login');
         return;

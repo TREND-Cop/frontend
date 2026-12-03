@@ -137,15 +137,22 @@ export const StaffMessagesProvider: React.FC<{ children: React.ReactNode }> = ({
               return {
                 id: peerId,
                 participantId: peerId,
-                participantName: c.name || 'User',
+                participantName: c.name || (peerId === 'trend_support' ? 'TREND Support' : 'User'),
                 participantRole:
-                  c.role === 'business'
+                  c.role === 'support' || peerId === 'trend_support'
+                    ? 'Official Support'
+                    : c.role === 'business'
                     ? 'Business Owner'
                     : c.role === 'client'
                     ? 'Client'
                     : 'Staff',
                 participantAvatar: c.image ? { uri: c.image } : DEFAULT_AVATAR,
-                tag: c.role === 'client' ? 'Client' : 'Team',
+                tag:
+                  c.role === 'support' || peerId === 'trend_support'
+                    ? 'TREND'
+                    : c.role === 'client'
+                    ? 'Client'
+                    : 'Team',
                 lastMessagePreview: c.last_message || '',
                 lastMessageTime: formatCurrentTime(c.last_at),
                 dateText: 'Today',
@@ -379,7 +386,8 @@ export const StaffMessagesProvider: React.FC<{ children: React.ReactNode }> = ({
                 rawUri,
                 'staff_chat.jpg',
                 'image/jpeg',
-                'staff'
+                'staff',
+                'chat'
               );
               if (up.ok && up.data?.url) mediaUrl = up.data.url;
             }

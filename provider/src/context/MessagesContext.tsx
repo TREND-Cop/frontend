@@ -28,18 +28,10 @@ export const MessagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return SAMPLE_SEED_CONVERSATIONS;
   });
 
-  // Hydrate conversations from storage and live backend
+  // Hydrate conversations from storage and live backend + background sync
   useEffect(() => {
     let isMounted = true;
-    const hydrate = async () => {
-      const saved = await loadFromStorage<Conversation[] | null>(
-        STORAGE_KEYS.PROVIDER_CONVERSATIONS,
-        null
-      );
-      if (isMounted && saved && saved.length > 0) {
-        setConversations(saved);
-      }
-
+    const syncRemote = async () => {
       try {
         const token = await getAuthToken('business');
         if (!token || !isMounted) return;
@@ -63,6 +55,7 @@ export const MessagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           kind: c.role === 'staff' ? 'Staff' : undefined,
           ...(c.name ? { partnerName: c.name } : {}),
           ...(c.role ? { partnerRole: c.role } : {}),
+          ...(c.image ? { partnerImage: c.image } : {}),
         }));
 
         setConversations((prev) => {
@@ -73,9 +66,24 @@ export const MessagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // Keep local conversations intact
       }
     };
+
+    const hydrate = async () => {
+      const saved = await loadFromStorage<Conversation[] | null>(
+        STORAGE_KEYS.PROVIDER_CONVERSATIONS,
+        null
+      );
+      if (isMounted && saved && saved.length > 0) {
+        setConversations(saved);
+      }
+      await syncRemote();
+    };
     hydrate();
+    const timer = setInterval(() => {
+      syncRemote();
+    }, 20000);
     return () => {
       isMounted = false;
+      clearInterval(timer);
     };
   }, []);
 

@@ -345,7 +345,8 @@ export const providerMessagesStore = {
             rawUri,
             'provider_chat.jpg',
             'image/jpeg',
-            'business'
+            'business',
+            'chat'
           );
           mediaUrl = up.data?.url || up.data?.secure_url || '';
         }

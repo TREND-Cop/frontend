@@ -139,12 +139,24 @@ export const UsernameScreen = ({ navigation }: { navigation?: any }) => {
     const isGoogleSignup = !draft.password && profileData?.signupMethod === 'email';
 
     if (draft.password && (rawPhone || draft.email || profileData?.email)) {
+      const locParts = String(profileData?.location || '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const parsedCountry = locParts.length >= 2 ? locParts[locParts.length - 1] : '';
+      const parsedState = locParts.length >= 2 ? locParts[locParts.length - 2] : locParts[0] || '';
+      const parsedAddress = locParts.length >= 3 ? locParts.slice(0, -2).join(', ') : profileData?.location || '';
+
       const registerRes = await trendApi.auth.register({
         role: 'client',
         name: trimmed,
         phone: rawPhone || undefined,
         email: draft.email || profileData?.email || undefined,
         password: draft.password,
+        gender: profileData?.gender || undefined,
+        country: parsedCountry || undefined,
+        state: parsedState || undefined,
+        address: parsedAddress || undefined,
       });
 
       if (!registerRes.ok) {

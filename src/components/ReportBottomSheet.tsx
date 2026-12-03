@@ -17,6 +17,7 @@ import {
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNativeDock } from '../utils/useNativeDock';
+import { trendApi, getAuthToken } from '../api/trendApi';
 import * as ImagePicker from 'expo-image-picker';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -105,12 +106,18 @@ export interface ReportBottomSheetProps {
   visible: boolean;
   onClose: () => void;
   onSubmit?: (reportData: any) => void;
+  targetType?: string;
+  targetId?: string;
+  targetName?: string;
 }
 
 export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
   visible,
   onClose,
   onSubmit,
+  targetType = 'salon',
+  targetId = '',
+  targetName = '',
 }) => {
   const { hasDock, dockHeight } = useNativeDock();
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -213,20 +220,47 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
     setUploadedPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!isSubmitEnabled) return;
-    if (onSubmit) {
-      const finalTitle =
-        title.trim() ||
-        (selectedOption
-          ? selectedOption === 'environment'
-            ? 'Environment'
+    const finalTitle =
+      title.trim() ||
+      (selectedOption
+        ? selectedOption === 'environment'
+          ? 'Environment'
+          : selectedOption === 'ai_photo'
+            ? 'Fake / AI-generated photo'
             : 'Over Hyped price'
-          : 'Report Issue');
+        : 'Report Issue');
+    const finalDesc = description.trim();
+    const firstPhoto = uploadedPhotos[0];
+
+    try {
+      const token = await getAuthToken();
+      if (token) {
+        let uploadedUrl: string | null = null;
+        if (firstPhoto) {
+          const up = await trendApi.uploads.uploadMedia(firstPhoto, 'report.jpg', 'image/jpeg');
+          if (up.ok && up.data?.url) uploadedUrl = String(up.data.url);
+        }
+        await trendApi.reports.submit({
+          category: selectedOption === 'ai_photo' ? 'ai_photo_report' : 'salon_report',
+          target_type: targetType,
+          target_id: targetId,
+          target_name: targetName,
+          reason: finalTitle,
+          details: finalDesc,
+          media_url: uploadedUrl,
+        });
+      }
+    } catch {
+      // Keep UI resilient if offline
+    }
+
+    if (onSubmit) {
       onSubmit({
         selectedOption,
         title: finalTitle,
-        description: description.trim(),
+        description: finalDesc,
         photos: uploadedPhotos,
       });
     }
@@ -337,6 +371,21 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
                   </Text>
                 </View>
                 <CheckmarkRadio checked={selectedOption === 'price'} size={24} />
+              </TouchableOpacity>
+
+              {/* Option 3: Fake / AI-generated photo */}
+              <TouchableOpacity
+                style={styles.optionCard}
+                activeOpacity={0.7}
+                onPress={() => toggleOption('ai_photo')}
+              >
+                <View style={styles.optionCaption}>
+                  <Text style={styles.optionTitle}>Fake / AI-generated photo</Text>
+                  <Text style={styles.optionDesc}>
+                    Photos appear AI-generated or not real salon work
+                  </Text>
+                </View>
+                <CheckmarkRadio checked={selectedOption === 'ai_photo'} size={24} />
               </TouchableOpacity>
 
               {/* Collapsed State: "see more >" */}

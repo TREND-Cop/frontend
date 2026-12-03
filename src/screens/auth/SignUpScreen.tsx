@@ -149,7 +149,11 @@ export const SignUpScreen = ({ navigation }: { navigation?: any }) => {
     setIsSubmitting(true);
 
     try {
-      const existsRes = await trendApi.auth.checkExists({ phone: normalizedPhone });
+      const existsRes = await trendApi.auth.checkExists({
+        phone: normalizedPhone,
+        role: 'client',
+        step: 'phone_password',
+      });
       if (existsRes.ok && existsRes.data?.exists) {
         setPhoneTouched(true);
         setPhoneError(existsRes.data.message || 'Account already exists, please login');

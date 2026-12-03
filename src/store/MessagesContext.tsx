@@ -43,6 +43,7 @@ export interface MessageConversation {
   time: string;
   unreadCount: number;
   salonId?: string;
+  isSupport?: boolean;
 }
 
 const DEFAULT_CONVERSATIONS: MessageConversation[] = [
@@ -266,7 +267,10 @@ export const MessagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (remoteRows.length > 0) {
               const mapped: MessageConversation[] = remoteRows.map((c: any, idx: number) => ({
                 id: String(c.user_id || c.peer || c.partner_id || c.id || `remote_${idx}`),
-                name: c.name || c.partner_name || c.business_name || 'Salon Specialist',
+                name:
+                  c.role === 'support' || c.peer === 'trend_support'
+                    ? 'TREND Support'
+                    : c.name || c.partner_name || c.business_name || 'Salon Specialist',
                 avatar:
                   c.image || c.avatar ||
                   require('../../assets/images/620f39dda80fe7971b4af170c890481a63da61b0.jpg'),
@@ -283,6 +287,7 @@ export const MessagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     : formatCurrentTime(),
                 unreadCount: Number(c.unread ?? c.unread_count ?? c.unreadCount ?? 0),
                 salonId: String(c.business_id || c.user_id || c.id || ''),
+                isSupport: c.role === 'support' || c.peer === 'trend_support',
               }));
               setConversations(mapped);
               AsyncStorage.setItem(CONVERSATIONS_STORAGE_KEY, JSON.stringify(mapped)).catch(
@@ -298,6 +303,41 @@ export const MessagesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     };
     loadStorage();
+    const timer = setInterval(async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token) return;
+        const res = await trendApi.conversations.list();
+        if (!res.ok || !res.data) return;
+        const remoteRows = extractArray<any>(res.data, ['conversations']);
+        if (remoteRows.length === 0) return;
+        const mapped: MessageConversation[] = remoteRows.map((c: any, idx: number) => ({
+          id: String(c.user_id || c.peer || c.partner_id || c.id || `remote_${idx}`),
+          name:
+            c.role === 'support' || c.peer === 'trend_support'
+              ? 'TREND Support'
+              : c.name || c.partner_name || c.business_name || 'Salon Specialist',
+          avatar:
+            c.image || c.avatar ||
+            require('../../assets/images/620f39dda80fe7971b4af170c890481a63da61b0.jpg'),
+          lastMessage: c.last_message || c.lastMessage || '',
+          time:
+            c.last_at || c.last_message_at || c.updated_at
+              ? new Date(c.last_at || c.last_message_at || c.updated_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : formatCurrentTime(),
+          unreadCount: Number(c.unread ?? c.unread_count ?? c.unreadCount ?? 0),
+          salonId: String(c.business_id || c.user_id || c.id || ''),
+          isSupport: c.role === 'support' || c.peer === 'trend_support',
+        }));
+        setConversations(mapped);
+      } catch {
+        // Non-fatal background sync
+      }
+    }, 20000);
+    return () => clearInterval(timer);
   }, [profileData?.isLoggedIn]);
 
   // Persist state updates

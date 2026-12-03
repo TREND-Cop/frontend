@@ -19,7 +19,11 @@ import { NativeDockSpacer } from '../../components/NativeDockSpacer';
 import { OperatingDaysBottomSheet } from '../../components/OperatingDaysBottomSheet';
 import { ProviderPhotoUploadSheet } from '../../components/ProviderPhotoUploadSheet';
 import { StepProgressHeader } from '../../components/StepProgressHeader';
-import { TimeSegmentInput, TimeSegmentValue } from '../../components/TimeSegmentInput';
+import {
+  TimeSegmentInput,
+  TimeSegmentInputHandle,
+  TimeSegmentValue,
+} from '../../components/TimeSegmentInput';
 import { useProviderOnboarding } from '../../context/ProviderOnboardingContext';
 import { businessStore } from '../../store/businessStore';
 import { triggerLightHaptic } from '../../utils/haptics';
@@ -207,10 +211,12 @@ export const BusinessPhotosScreen: React.FC = () => {
 
   // Keyboard and ScrollView management
   const scrollViewRef = useRef<ScrollView>(null);
+  const closingTimeInputRef = useRef<TimeSegmentInputHandle>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [hoursFocused, setHoursFocused] = useState(false);
   const isHoursFocusedRef = useRef(false);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formContainerY = useRef<number>(720);
   const hoursRelativeY = useRef<number>(179);
 
@@ -227,13 +233,16 @@ export const BusinessPhotosScreen: React.FC = () => {
       clearTimeout(blurTimerRef.current);
       blurTimerRef.current = null;
     }
+    const alreadyFocused = isHoursFocusedRef.current;
     isHoursFocusedRef.current = true;
     setHoursFocused(true);
-    // Scroll immediately and again after paddingBottom expands & mobile keyboard settles
-    scrollToHours();
-    setTimeout(scrollToHours, 80);
-    setTimeout(scrollToHours, 220);
-    setTimeout(scrollToHours, 420);
+    // Scroll once gently after paddingBottom expands & keyboard settles
+    if (!alreadyFocused) {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
+      scrollTimerRef.current = setTimeout(scrollToHours, 120);
+    }
   }, [scrollToHours]);
 
   const handleBlurHours = useCallback(() => {
@@ -252,6 +261,9 @@ export const BusinessPhotosScreen: React.FC = () => {
       if (blurTimerRef.current) {
         clearTimeout(blurTimerRef.current);
       }
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
     };
   }, []);
 
@@ -265,8 +277,10 @@ export const BusinessPhotosScreen: React.FC = () => {
         const kb = delta > 120 ? delta : 0;
         setKeyboardHeight(kb);
         if (kb > 0 && isHoursFocusedRef.current) {
-          setTimeout(scrollToHours, 60);
-          setTimeout(scrollToHours, 200);
+          if (scrollTimerRef.current) {
+            clearTimeout(scrollTimerRef.current);
+          }
+          scrollTimerRef.current = setTimeout(scrollToHours, 100);
         }
       };
       vv?.addEventListener('resize', handleViewportResize);
@@ -509,7 +523,7 @@ export const BusinessPhotosScreen: React.FC = () => {
       if (isAuthenticated) {
         if (ownerProfile.photoUri) {
           const avatarUp = await trendApi.uploads
-            .uploadMedia(ownerProfile.photoUri, 'owner_avatar.jpg', 'image/jpeg', 'business')
+            .uploadMedia(ownerProfile.photoUri, 'owner_avatar.jpg', 'image/jpeg', 'business', 'avatar')
             .catch(() => null);
           const avatarUrl = avatarUp?.data?.url || avatarUp?.data?.secure_url;
           await trendApi.profile
@@ -554,7 +568,8 @@ export const BusinessPhotosScreen: React.FC = () => {
             filledPhotos[i],
             `salon_${i + 1}.jpg`,
             'image/jpeg',
-            'business'
+            'business',
+            'salon_photo'
           );
           const url = up.data?.url || up.data?.secure_url;
           if (up.ok && url) uploadedSalonPhotos.push(url);
@@ -786,6 +801,8 @@ export const BusinessPhotosScreen: React.FC = () => {
                     }}
                     onFocus={handleFocusHours}
                     onBlur={handleBlurHours}
+                    onComplete={() => closingTimeInputRef.current?.focus()}
+                    returnKeyType="next"
                     placeholder="0:00 am"
                     label="Opening Hours"
                     error={errors.openingHours}
@@ -799,6 +816,7 @@ export const BusinessPhotosScreen: React.FC = () => {
                 <View style={styles.hourColumn}>
                   <Text style={styles.hourLabel}>Closing Hours</Text>
                   <TimeSegmentInput
+                    ref={closingTimeInputRef}
                     value={closingTime}
                     onChange={(val) => {
                       setClosingTime(val);
@@ -808,6 +826,7 @@ export const BusinessPhotosScreen: React.FC = () => {
                     }}
                     onFocus={handleFocusHours}
                     onBlur={handleBlurHours}
+                    returnKeyType="done"
                     placeholder="0:00 pm"
                     label="Closing Hours"
                     error={errors.closingHours}

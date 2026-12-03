@@ -1,6 +1,8 @@
 export type StaffTutorialIconType =
   | 'calendar-days'
   | 'loader'
+  | 'cancelled-circle'
+  | 'completed-circle'
   | 'id-card'
   | 'clock'
   | 'camera-01'
@@ -43,14 +45,14 @@ export const STAFF_TUTORIAL_STEPS: StaffTutorialStep[] = [
     title: 'Cancelled Appointments',
     // Corrected typo: "canceled" -> "cancelled"
     body: 'This section is for appointments that have been cancelled by clients.',
-    icon: 'calendar-days',
+    icon: 'cancelled-circle',
   },
   {
     stepNumber: 4,
     targetId: 'staff-completed-card',
     title: 'Completed Appointments',
     body: 'This section displays all the appointments you’ve completed.',
-    icon: 'calendar-days',
+    icon: 'completed-circle',
   },
   {
     stepNumber: 5,

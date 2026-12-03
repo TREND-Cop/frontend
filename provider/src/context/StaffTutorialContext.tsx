@@ -10,6 +10,7 @@ import { BackHandler, findNodeHandle, UIManager, Platform, Dimensions } from 're
 import { STAFF_TUTORIAL_STEPS, StaffTutorialStep } from '../constants/staffTutorialSteps';
 import { calculateMinimumScroll, TargetRect } from './FirstTimeContext';
 import { loadFromStorage, saveToStorage, removeFromStorage, STORAGE_KEYS } from '../utils/providerStorage';
+import { trackTutorialEvent } from '../utils/analytics';
 
 export type StaffTutorialPhase = 'idle' | 'welcome' | 'tour' | 'video' | 'completion' | 'done';
 
@@ -421,6 +422,7 @@ export const StaffTutorialProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [scrollToTarget]);
 
   const finishTour = useCallback(() => {
+    trackTutorialEvent('completed', STAFF_TUTORIAL_STEPS.length, 'staff');
     setActiveTargetRect(null);
     setPhase('completion');
   }, []);

@@ -82,7 +82,7 @@ export const StaffWorkPhotosProvider: React.FC<{ children: React.ReactNode }> = 
     try {
       const token = await getAuthToken('staff');
       if (token) {
-        const up = await trendApi.uploads.uploadMedia(uri, 'staff_work.jpg', 'image/jpeg', 'staff');
+        const up = await trendApi.uploads.uploadMedia(uri, 'staff_work.jpg', 'image/jpeg', 'staff', 'portfolio_photo');
         const uploadedUrl = up.data?.url || up.data?.secure_url;
         if (up.ok && uploadedUrl) {
           finalUri = uploadedUrl;

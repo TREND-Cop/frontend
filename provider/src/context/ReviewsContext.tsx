@@ -102,11 +102,52 @@ export const ReviewsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   /**
-   * Stub for submitting an abusive comment report
+   * Submit an abusive comment report to live backend moderation + TREND Support inbox
    */
   const reportReview = useCallback(
     async (submission: ReportSubmission): Promise<void> => {
-      await new Promise((resolve) => setTimeout(resolve, REPORT_SUBMIT_MOCK_MS));
+      try {
+        const token = await getAuthToken('business');
+        if (token) {
+          let uploadedUrl: string | null = null;
+          if (submission.images && submission.images.length > 0) {
+            const up = await trendApi.uploads.uploadMedia(
+              submission.images[0],
+              'review-report.jpg',
+              'image/jpeg',
+              'business',
+              'report'
+            );
+            if (up.ok && up.data?.url) uploadedUrl = String(up.data.url);
+          }
+
+          const res = await trendApi.reports.reportReview(
+            submission.reviewId,
+            {
+              reason: submission.title || 'Abusive or inappropriate review',
+              details: submission.report || '',
+            },
+            'business'
+          );
+
+          // If review ID wasn't found in live DB (e.g. legacy/sample review), still record in support_reports
+          if (!res.ok) {
+            await trendApi.reports.submit(
+              {
+                category: 'review_report',
+                target_type: 'review',
+                target_id: submission.reviewId,
+                reason: submission.title || 'Reported client review',
+                details: submission.report || '',
+                media_url: uploadedUrl,
+              },
+              'business'
+            );
+          }
+        }
+      } catch {
+        // Keep local report state resilient if offline
+      }
       setReportedReviews((prev) => [...prev, submission]);
     },
     []

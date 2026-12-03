@@ -218,7 +218,8 @@ export async function addCreatedService(service: Service): Promise<void> {
         candidate,
         `service_${i + 1}.jpg`,
         'image/jpeg',
-        'business'
+        'business',
+        'service_photo'
       );
       const url = up.data?.url || up.data?.secure_url;
       if (up.ok && url) {

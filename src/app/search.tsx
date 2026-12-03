@@ -12,7 +12,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ImageBackground,
   Modal,
@@ -30,6 +30,7 @@ import { SafeImage } from '../components/ui/SafeImage';
 import { NativeDockSpacer } from '../components/ui/NativeDockSpacer';
 import { previewStore } from '../utils/previewStore';
 import { searchHistoryStore } from '../utils/searchHistoryStore';
+import { trackSearch } from '../utils/analytics';
 
 // ── Figma Gold Shield Award Icon for Salon of the Year Badge ──
 const GoldShieldAwardIcon = () => (
@@ -524,6 +525,19 @@ export default function SearchScreen() {
 
   const isSearching = isSearchActive || searchQuery.trim().length > 0;
   const isNotFound = isSearching && searchQuery.trim().length > 0 && filteredResults.length === 0;
+
+  // Debounced search & zero-result analytics tracking
+  const lastTrackedQueryRef = useRef<string>('');
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    const timer = setTimeout(() => {
+      if (lastTrackedQueryRef.current === q.toLowerCase()) return;
+      lastTrackedQueryRef.current = q.toLowerCase();
+      trackSearch(q, filteredResults.length);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [searchQuery, filteredResults.length]);
 
   // Dynamically find the salon or service that most closely matches the user's typed query
   const closestMatch = useMemo<SearchItem | null>(() => {

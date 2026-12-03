@@ -1,15 +1,21 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
-  View,
+  Platform,
+  Pressable,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Platform,
-  Keyboard,
-  Pressable,
+  View,
 } from 'react-native';
-import Svg, { Path, Circle } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 function CircleXBadgeIcon({ size = 24 }: { size?: number }) {
   return (
@@ -31,6 +37,11 @@ export interface TimeSegmentValue {
   period: 'am' | 'pm' | null;
 }
 
+export interface TimeSegmentInputHandle {
+  focus: () => void;
+  blur: () => void;
+}
+
 export interface TimeSegmentInputProps {
   value: TimeSegmentValue | null;
   onChange: (val: TimeSegmentValue) => void;
@@ -44,512 +55,589 @@ export interface TimeSegmentInputProps {
   onClear?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  onComplete?: () => void;
+  returnKeyType?: 'done' | 'next';
 }
 
-type ActiveSection = 'hour' | 'minute' | 'period' | null;
+type ActiveSection = 'hour' | 'minute' | null;
+
+function extractInsertedDigits(prev: string, next: string): string {
+  if (!prev) return next;
+  if (next.startsWith(prev)) return next.slice(prev.length);
+  if (next.endsWith(prev)) return next.slice(0, next.length - prev.length);
+  let i = 0;
+  while (i < prev.length && i < next.length && prev[i] === next[i]) i++;
+  let j = 0;
+  while (
+    j < prev.length - i &&
+    j < next.length - i &&
+    prev[prev.length - 1 - j] === next[next.length - 1 - j]
+  ) {
+    j++;
+  }
+  return next.slice(i, next.length - j) || next.slice(-1);
+}
 
 /**
- * Reusable segmented time input component for Trend Business Onboarding (Step 4).
- * Enforces typing rules: hour (0-12) -> minute (00-59) -> period (am/pm).
- * Uses a single hidden TextInput as the digit-capture point for 100% Android, iOS & Web reliability.
+ * Reusable segmented time input component for Trend Business Onboarding & Staff Schedules.
+ * Uses direct, always-mounted visible numeric TextInputs for Hour and Minute plus a tappable
+ * AM/PM toggle inside the Figma pill so Android Chrome (Samsung/Gboard), iOS Safari, Desktop Web,
+ * and Native iOS/Android keep focus reliably without hidden-input or IME sentinel failures.
  */
-export const TimeSegmentInput: React.FC<TimeSegmentInputProps> = ({
-  value,
-  onChange,
-  placeholder = '0:00 am',
-  label,
-  error,
-  hourAccessibilityLabel,
-  minuteAccessibilityLabel,
-  periodAccessibilityLabel,
-  clearable = false,
-  onClear,
-  onFocus,
-  onBlur,
-}) => {
-  const [activeSection, setActiveSection] = useState<ActiveSection>(null);
-  const [hourBuffer, setHourBuffer] = useState<string>('');
-  const [minuteBuffer, setMinuteBuffer] = useState<string>('');
-  const [hiddenText, setHiddenText] = useState<string>(' ');
-
-  const inputRef = useRef<TextInput>(null);
-
-  const handleClear = useCallback(() => {
-    setActiveSection(null);
-    setHourBuffer('');
-    setMinuteBuffer('');
-    setHiddenText(' ');
-    onChange({ hour: null, minute: null, period: null });
-    onClear?.();
-  }, [onChange, onClear]);
-
-  // Derive default period from placeholder (e.g. "0:00 am" -> "am", "0:00 pm" -> "pm")
-  const defaultPeriod: 'am' | 'pm' = placeholder.toLowerCase().includes('pm') ? 'pm' : 'am';
-
-  // Check whether valid numerical values exist (strictly check against null and undefined, 0 is valid)
-  const hasValidHour =
-    typeof value?.hour === 'number' && !isNaN(value.hour) && value.hour >= 0 && value.hour <= 12;
-  const hasValidMinute =
-    typeof value?.minute === 'number' && !isNaN(value.minute) && value.minute >= 0 && value.minute <= 59;
-  const hasValidPeriod =
-    value?.period === 'am' || value?.period === 'pm';
-
-  const isSet = hasValidHour;
-
-  // Sync hidden text sentinel when section changes
-  useEffect(() => {
-    if (activeSection === 'hour' || activeSection === 'minute') {
-      setHiddenText(' ');
-    }
-  }, [activeSection]);
-
-  // Focus hidden input when switching to numeric section
-  const focusInput = useCallback(() => {
-    setTimeout(() => {
-      inputRef.current?.focus();
-    }, 10);
-  }, []);
-
-  // ── Section Activation ──
-  const handleSelectSection = useCallback(
-    (section: 'hour' | 'minute' | 'period') => {
-      setActiveSection(section);
-      if (section === 'hour') {
-        onFocus?.();
-        setHourBuffer('');
-        setHiddenText(' ');
-        focusInput();
-      } else if (section === 'minute') {
-        onFocus?.();
-        setMinuteBuffer('');
-        setHiddenText(' ');
-        focusInput();
-      } else if (section === 'period') {
-        Keyboard.dismiss();
-        // Tapping period toggles am <-> pm
-        const currentPeriod = value?.period ?? defaultPeriod;
-        const newPeriod: 'am' | 'pm' = currentPeriod === 'am' ? 'pm' : 'am';
-        const currentHour = value?.hour ?? 0;
-        const currentMinute = value?.minute ?? 0;
-        onChange({
-          hour: currentHour,
-          minute: currentMinute,
-          period: newPeriod,
-        });
-      }
+export const TimeSegmentInput = forwardRef<TimeSegmentInputHandle, TimeSegmentInputProps>(
+  (
+    {
+      value,
+      onChange,
+      placeholder = '0:00 am',
+      label,
+      error,
+      hourAccessibilityLabel,
+      minuteAccessibilityLabel,
+      periodAccessibilityLabel,
+      clearable = false,
+      onClear,
+      onFocus,
+      onBlur,
+      onComplete,
+      returnKeyType = 'done',
     },
-    [value, defaultPeriod, onChange, focusInput, onFocus]
-  );
+    ref
+  ) => {
+    const defaultPeriod: 'am' | 'pm' = placeholder.toLowerCase().includes('pm') ? 'pm' : 'am';
 
-  // Pill tap handler: if empty, start at hour; if filled, activate hour
-  const handlePillPress = useCallback(() => {
-    if (!isSet || activeSection === null) {
-      handleSelectSection('hour');
-    }
-  }, [isSet, activeSection, handleSelectSection]);
+    const hasValidHour =
+      typeof value?.hour === 'number' && !isNaN(value.hour) && value.hour >= 0 && value.hour <= 12;
+    const hasValidMinute =
+      typeof value?.minute === 'number' &&
+      !isNaN(value.minute) &&
+      value.minute >= 0 &&
+      value.minute <= 59;
+    const hasValidPeriod = value?.period === 'am' || value?.period === 'pm';
 
-  // ── Normalization on Blur ──
-  const handleBlur = useCallback(() => {
-    if (activeSection === 'minute' && minuteBuffer.length === 1) {
-      // Normalize a lone typed minute digit (e.g. '5' -> 5, rendered as '05')
-      const m = parseInt(minuteBuffer, 10);
-      onChange({
-        hour: value?.hour ?? 0,
-        minute: m,
-        period: value?.period ?? defaultPeriod,
-      });
-    }
-    setActiveSection(null);
-    setHourBuffer('');
-    setMinuteBuffer('');
-    onBlur?.();
-  }, [activeSection, minuteBuffer, value, defaultPeriod, onChange, onBlur]);
+    const isSet = hasValidHour;
 
-  // ── Typing Engine (State Machine) ──
-  const processDigit = useCallback(
-    (digit: string) => {
-      if (activeSection === 'hour') {
-        if (hourBuffer === '') {
-          // First digit of hour
-          if (digit === '0') {
-            // First digit 0: set hour to 0 and wait for possible second digit
-            setHourBuffer('0');
-            const m = value?.minute ?? 0;
-            const p = value?.period ?? defaultPeriod;
-            onChange({ hour: 0, minute: m, period: p });
-          } else if (digit >= '2' && digit <= '9') {
-            // First digit 2-9 -> commit that hour immediately and move to minutes
-            const h = parseInt(digit, 10);
-            const m = value?.minute ?? 0;
-            const p = value?.period ?? defaultPeriod;
-            onChange({ hour: h, minute: m, period: p });
-            setActiveSection('minute');
-            setHourBuffer('');
-            setMinuteBuffer('');
-            setHiddenText(' ');
-          } else if (digit === '1') {
-            // First digit 1 -> wait for second digit (0, 1, 2)
-            setHourBuffer('1');
-            const m = value?.minute ?? 0;
-            const p = value?.period ?? defaultPeriod;
-            onChange({ hour: 1, minute: m, period: p });
+    const [activeSection, setActiveSection] = useState<ActiveSection>(null);
+    const [hourText, setHourText] = useState<string>(() =>
+      hasValidHour ? String(value!.hour) : ''
+    );
+    const [minuteText, setMinuteText] = useState<string>(() =>
+      hasValidHour ? String(hasValidMinute ? value!.minute : 0).padStart(2, '0') : ''
+    );
+    const [localPeriod, setLocalPeriod] = useState<'am' | 'pm'>(() =>
+      hasValidPeriod ? value!.period! : defaultPeriod
+    );
+
+    const hourRef = useRef<TextInput>(null);
+    const minuteRef = useRef<TextInput>(null);
+    const activeSectionRef = useRef<ActiveSection>(null);
+    const justFocusedRef = useRef<ActiveSection>(null);
+    const skipFreshFocusMinuteRef = useRef<boolean>(false);
+    const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        focus: () => {
+          hourRef.current?.focus();
+        },
+        blur: () => {
+          hourRef.current?.blur();
+          minuteRef.current?.blur();
+        },
+      }),
+      []
+    );
+
+    useEffect(() => {
+      return () => {
+        if (blurTimerRef.current) {
+          clearTimeout(blurTimerRef.current);
+        }
+      };
+    }, []);
+
+    // Keep displayed text synced with external value updates when not actively editing
+    useEffect(() => {
+      if (activeSectionRef.current !== null) return;
+      setHourText(hasValidHour ? String(value!.hour) : '');
+      setMinuteText(
+        hasValidHour ? String(hasValidMinute ? value!.minute : 0).padStart(2, '0') : ''
+      );
+      if (hasValidPeriod) {
+        setLocalPeriod(value!.period!);
+      } else if (!hasValidHour) {
+        setLocalPeriod(defaultPeriod);
+      }
+    }, [
+      value?.hour,
+      value?.minute,
+      value?.period,
+      hasValidHour,
+      hasValidMinute,
+      hasValidPeriod,
+      defaultPeriod,
+    ]);
+
+    const currentPeriod: 'am' | 'pm' = hasValidPeriod ? value!.period! : localPeriod;
+    const placeholderHour = placeholder.split(':')[0]?.trim() || '0';
+    const placeholderMinute = '00';
+
+    const cancelPendingBlur = useCallback(() => {
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+    }, []);
+
+    const handleClear = useCallback(() => {
+      cancelPendingBlur();
+      activeSectionRef.current = null;
+      justFocusedRef.current = null;
+      setActiveSection(null);
+      setHourText('');
+      setMinuteText('');
+      setLocalPeriod(defaultPeriod);
+      hourRef.current?.blur();
+      minuteRef.current?.blur();
+      onChange({ hour: null, minute: null, period: null });
+      onClear?.();
+    }, [cancelPendingBlur, defaultPeriod, onChange, onClear]);
+
+    const handleHourFocus = useCallback(() => {
+      cancelPendingBlur();
+      const wasUnfocused = activeSectionRef.current === null;
+      activeSectionRef.current = 'hour';
+      justFocusedRef.current = 'hour';
+      setActiveSection('hour');
+      if (wasUnfocused) {
+        onFocus?.();
+      }
+    }, [cancelPendingBlur, onFocus]);
+
+    const handleMinuteFocus = useCallback(() => {
+      cancelPendingBlur();
+      const wasUnfocused = activeSectionRef.current === null;
+      activeSectionRef.current = 'minute';
+      if (skipFreshFocusMinuteRef.current) {
+        skipFreshFocusMinuteRef.current = false;
+        justFocusedRef.current = null;
+      } else {
+        justFocusedRef.current = 'minute';
+      }
+      setActiveSection('minute');
+      if (wasUnfocused) {
+        onFocus?.();
+      }
+    }, [cancelPendingBlur, onFocus]);
+
+    const handleHourBlur = useCallback(() => {
+      cancelPendingBlur();
+      blurTimerRef.current = setTimeout(() => {
+        activeSectionRef.current = null;
+        justFocusedRef.current = null;
+        setActiveSection(null);
+        onBlur?.();
+      }, 90);
+    }, [cancelPendingBlur, onBlur]);
+
+    const handleMinuteBlur = useCallback(() => {
+      // Normalize single-digit or blank minute when leaving the minute field
+      if (minuteText.length === 1) {
+        const m = parseInt(minuteText, 10);
+        if (!isNaN(m)) {
+          setMinuteText(String(m).padStart(2, '0'));
+          if (hasValidHour) {
+            onChange({
+              hour: value!.hour!,
+              minute: m,
+              period: currentPeriod,
+            });
           }
-        } else if (hourBuffer === '0') {
-          // Second digit after 0
-          if (digit >= '1' && digit <= '9') {
-            const h = parseInt(digit, 10);
-            const m = value?.minute ?? 0;
-            const p = value?.period ?? defaultPeriod;
-            onChange({ hour: h, minute: m, period: p });
-            setActiveSection('minute');
-            setHourBuffer('');
-            setMinuteBuffer('');
-            setHiddenText(' ');
-          }
-          // 00 is rejected; stay at buffer '0'
-        } else if (hourBuffer === '1') {
-          // Second digit after 1
-          if (digit === '0' || digit === '1' || digit === '2') {
-            // Completes 10, 11, 12 and moves on
-            const h = parseInt('1' + digit, 10);
-            const m = value?.minute ?? 0;
-            const p = value?.period ?? defaultPeriod;
-            onChange({ hour: h, minute: m, period: p });
-            setActiveSection('minute');
-            setHourBuffer('');
-            setMinuteBuffer('');
-            setHiddenText(' ');
-          } else if (digit >= '3' && digit <= '9') {
-            // Anything else commits 1 and passes that digit to the minutes
-            const h = 1;
-            const p = value?.period ?? defaultPeriod;
-            setActiveSection('minute');
-            setHourBuffer('');
-            setHiddenText(' ');
+        }
+      } else if (minuteText === '' && hasValidHour) {
+        setMinuteText('00');
+      }
 
-            // Pass digit to minutes rule:
-            if (digit >= '6' && digit <= '9') {
-              // 6-9 in minute commits 0X and moves to period
-              const m = parseInt(digit, 10);
-              onChange({ hour: h, minute: m, period: p });
-              setActiveSection('period');
-              Keyboard.dismiss();
+      cancelPendingBlur();
+      blurTimerRef.current = setTimeout(() => {
+        activeSectionRef.current = null;
+        justFocusedRef.current = null;
+        setActiveSection(null);
+        onBlur?.();
+      }, 90);
+    }, [minuteText, hasValidHour, value, currentPeriod, onChange, cancelPendingBlur, onBlur]);
+
+    const advanceToMinute = useCallback((carriedDigit: boolean) => {
+      skipFreshFocusMinuteRef.current = carriedDigit;
+      minuteRef.current?.focus();
+    }, []);
+
+    const setPeriodExplicit = useCallback(
+      (nextPeriod: 'am' | 'pm') => {
+        setLocalPeriod(nextPeriod);
+        if (hasValidHour) {
+          onChange({
+            hour: value!.hour!,
+            minute: value?.minute ?? 0,
+            period: nextPeriod,
+          });
+        }
+      },
+      [hasValidHour, value, onChange]
+    );
+
+    const handleTogglePeriod = useCallback(() => {
+      const nextPeriod: 'am' | 'pm' = currentPeriod === 'am' ? 'pm' : 'am';
+      setPeriodExplicit(nextPeriod);
+    }, [currentPeriod, setPeriodExplicit]);
+
+    const applySingleHourDigit = useCallback(
+      (d: string) => {
+        const currentMin = hasValidMinute ? value!.minute! : 0;
+        if (d === '0') {
+          setHourText('0');
+          onChange({ hour: 0, minute: currentMin, period: currentPeriod });
+        } else if (d === '1') {
+          setHourText('1');
+          onChange({ hour: 1, minute: currentMin, period: currentPeriod });
+        } else {
+          const h = parseInt(d, 10);
+          setHourText(String(h));
+          onChange({ hour: h, minute: currentMin, period: currentPeriod });
+          advanceToMinute(false);
+        }
+      },
+      [hasValidMinute, value, currentPeriod, onChange, advanceToMinute]
+    );
+
+    const handleHourChange = useCallback(
+      (rawText: string) => {
+        // Hardware keyboard a/p shortcut
+        if (/[aA]/.test(rawText)) {
+          setPeriodExplicit('am');
+        } else if (/[pP]/.test(rawText)) {
+          setPeriodExplicit('pm');
+        }
+
+        const digits = rawText.replace(/\D/g, '');
+        if (digits === '') {
+          justFocusedRef.current = null;
+          setHourText('');
+          setMinuteText('');
+          onChange({ hour: null, minute: null, period: null });
+          return;
+        }
+
+        let effective = digits;
+        if (justFocusedRef.current === 'hour' && hourText.length > 0 && digits.length > hourText.length) {
+          effective = extractInsertedDigits(hourText, digits);
+        } else if (digits.length > 2) {
+          effective = extractInsertedDigits(hourText, digits).slice(-1);
+        }
+        justFocusedRef.current = null;
+
+        if (effective.length === 1) {
+          applySingleHourDigit(effective);
+          return;
+        }
+
+        // Two digits entered in hour field
+        const d1 = effective[0];
+        const d2 = effective[1];
+        const currentMin = hasValidMinute ? value!.minute! : 0;
+
+        if (d1 === '0') {
+          if (d2 >= '1' && d2 <= '9') {
+            const h = parseInt(d2, 10);
+            setHourText(String(h));
+            onChange({ hour: h, minute: currentMin, period: currentPeriod });
+            advanceToMinute(false);
+          } else {
+            // Reject "00", keep "0"
+            setHourText('0');
+          }
+        } else if (d1 === '1') {
+          if (d2 === '0' || d2 === '1' || d2 === '2') {
+            const h = parseInt(effective, 10);
+            setHourText(effective);
+            onChange({ hour: h, minute: currentMin, period: currentPeriod });
+            advanceToMinute(false);
+          } else {
+            // e.g. user typed "13" or "18" -> commit hour 1 and carry d2 into minute
+            setHourText('1');
+            const carriedMin = parseInt(d2, 10);
+            if (d2 >= '6') {
+              setMinuteText('0' + d2);
+              onChange({ hour: 1, minute: carriedMin, period: currentPeriod });
+              advanceToMinute(false);
             } else {
-              // 3-5 in minute: wait for second digit
-              const m = parseInt(digit, 10);
-              setMinuteBuffer(digit);
-              onChange({ hour: h, minute: m, period: p });
+              setMinuteText(d2);
+              onChange({ hour: 1, minute: carriedMin, period: currentPeriod });
+              advanceToMinute(true);
             }
           }
-        }
-      } else if (activeSection === 'minute') {
-        if (minuteBuffer === '') {
-          // First digit of minute
-          if (digit >= '0' && digit <= '5') {
-            // 0-5 -> wait for second digit
-            setMinuteBuffer(digit);
-            const m = parseInt(digit, 10);
-            onChange({
-              hour: value?.hour ?? 0,
-              minute: m,
-              period: value?.period ?? defaultPeriod,
-            });
-          } else if (digit >= '6' && digit <= '9') {
-            // 6-9 -> commit 0X (06-09) and move to period
-            const m = parseInt(digit, 10);
-            onChange({
-              hour: value?.hour ?? 0,
-              minute: m,
-              period: value?.period ?? defaultPeriod,
-            });
-            setActiveSection('period');
-            setMinuteBuffer('');
-            Keyboard.dismiss();
-          }
         } else {
-          // Second digit of minute completes it (00-59)
-          const mStr = minuteBuffer + digit;
-          const m = parseInt(mStr, 10);
-          onChange({
-            hour: value?.hour ?? 0,
-            minute: m,
-            period: value?.period ?? defaultPeriod,
-          });
-          setActiveSection('period');
-          setMinuteBuffer('');
-          Keyboard.dismiss();
+          // User already had 2..9 in hour and typed another digit -> replace with new digit
+          applySingleHourDigit(d2);
         }
-      }
-    },
-    [activeSection, hourBuffer, minuteBuffer, value, defaultPeriod, onChange]
-  );
+      },
+      [
+        hourText,
+        hasValidMinute,
+        value,
+        currentPeriod,
+        onChange,
+        setPeriodExplicit,
+        applySingleHourDigit,
+        advanceToMinute,
+      ]
+    );
 
-  // ── Backspace Engine ──
-  const handleBackspace = useCallback(() => {
-    if (activeSection === 'period') {
-      // Move active section back to minute
-      setActiveSection('minute');
-      setMinuteBuffer('');
-      setHiddenText(' ');
-      focusInput();
-    } else if (activeSection === 'minute') {
-      if (minuteBuffer !== '') {
-        // Clear minute buffer
-        setMinuteBuffer('');
-      } else {
-        // Section is already empty: move back to hour
-        setActiveSection('hour');
-        setHourBuffer('');
-        setHiddenText(' ');
-        focusInput();
-      }
-    } else if (activeSection === 'hour') {
-      if (hourBuffer !== '') {
-        setHourBuffer('');
-      } else {
-        // Clearing the hour clears the whole field back to placeholder
-        onChange({ hour: null, minute: null, period: null });
-        setHourBuffer('');
-        setMinuteBuffer('');
-        setActiveSection(null);
-        Keyboard.dismiss();
-      }
-    }
-  }, [activeSection, hourBuffer, minuteBuffer, onChange, focusInput]);
+    const handleMinuteChange = useCallback(
+      (rawText: string) => {
+        // Hardware keyboard a/p shortcut
+        if (/[aA]/.test(rawText)) {
+          setPeriodExplicit('am');
+        } else if (/[pP]/.test(rawText)) {
+          setPeriodExplicit('pm');
+        }
 
-  // ── Text Input Change Handler ──
-  const handleChangeText = useCallback(
-    (text: string) => {
-      // Sentinel check: if text length decreased or sentinel deleted, it's Backspace
-      if (text.length < hiddenText.length || text === '') {
-        handleBackspace();
-        setHiddenText(' ');
-        return;
-      }
+        const digits = rawText.replace(/\D/g, '');
+        const resolvedHour = hasValidHour ? value!.hour! : 0;
 
-      // Extract newly typed characters
-      const newChars = text.replace(hiddenText, '');
-      setHiddenText(' ');
-
-      for (let i = 0; i < newChars.length; i++) {
-        const char = newChars[i];
-        if (/\d/.test(char)) {
-          processDigit(char);
-        } else if (char.toLowerCase() === 'a' || char.toLowerCase() === 'p') {
-          // Hardware keyboard support for a / p
-          const p: 'am' | 'pm' = char.toLowerCase() === 'p' ? 'pm' : 'am';
-          if (value && value.hour !== null) {
-            onChange({
-              hour: value.hour,
-              minute: value.minute ?? 0,
-              period: p,
-            });
-            setActiveSection('period');
-            Keyboard.dismiss();
+        if (digits === '') {
+          justFocusedRef.current = null;
+          setMinuteText('');
+          if (hasValidHour) {
+            onChange({ hour: resolvedHour, minute: 0, period: currentPeriod });
           }
+          return;
         }
+
+        let effective = digits;
+        if (
+          justFocusedRef.current === 'minute' &&
+          minuteText.length > 0 &&
+          digits.length > minuteText.length
+        ) {
+          effective = extractInsertedDigits(minuteText, digits);
+        } else if (digits.length > 2) {
+          effective = extractInsertedDigits(minuteText, digits).slice(-1);
+        }
+        justFocusedRef.current = null;
+
+        if (effective.length === 1) {
+          const d = effective;
+          const m = parseInt(d, 10);
+          if (d >= '0' && d <= '5') {
+            setMinuteText(d);
+            onChange({ hour: resolvedHour, minute: m, period: currentPeriod });
+          } else {
+            setMinuteText('0' + d);
+            onChange({ hour: resolvedHour, minute: m, period: currentPeriod });
+          }
+          return;
+        }
+
+        const mNum = parseInt(effective, 10);
+        if (mNum <= 59) {
+          setMinuteText(effective);
+          onChange({ hour: resolvedHour, minute: mNum, period: currentPeriod });
+        } else {
+          // First digit was 6-9 -> replace with 2nd digit
+          const d2 = effective[1];
+          const m2 = parseInt(d2, 10);
+          setMinuteText(d2 <= '5' ? d2 : '0' + d2);
+          onChange({ hour: resolvedHour, minute: m2, period: currentPeriod });
+        }
+      },
+      [minuteText, hasValidHour, value, currentPeriod, onChange, setPeriodExplicit]
+    );
+
+    const handleMinuteKeyPress = useCallback(
+      (e: any) => {
+        const key = e?.nativeEvent?.key;
+        if (key === 'Backspace' && minuteText === '') {
+          hourRef.current?.focus();
+        }
+      },
+      [minuteText]
+    );
+
+    const handlePillBackgroundPress = useCallback(() => {
+      if (activeSectionRef.current === null) {
+        hourRef.current?.focus();
       }
-    },
-    [hiddenText, handleBackspace, processDigit, value, onChange]
-  );
+    }, []);
 
-  // ── Hardware Key Press (Web / iOS direct key capture) ──
-  const handleKeyPress = useCallback(
-    (e: any) => {
-      const key = e?.nativeEvent?.key;
-      if (key === 'Backspace') {
-        // If hiddenText already caught it, handleChangeText will handle; otherwise backup
-        if (hiddenText === ' ') {
-          handleBackspace();
-        }
-      } else if (key === 'a' || key === 'A') {
-        if (value && value.hour !== null) {
-          onChange({
-            hour: value.hour,
-            minute: value.minute ?? 0,
-            period: 'am',
-          });
-          setActiveSection('period');
-          Keyboard.dismiss();
-        }
-      } else if (key === 'p' || key === 'P') {
-        if (value && value.hour !== null) {
-          onChange({
-            hour: value.hour,
-            minute: value.minute ?? 0,
-            period: 'pm',
-          });
-          setActiveSection('period');
-          Keyboard.dismiss();
-        }
-      }
-    },
-    [hiddenText, handleBackspace, value, onChange]
-  );
+    const isActive = activeSection !== null;
+    const webInputStyle =
+      Platform.OS === 'web'
+        ? ({
+            outlineStyle: 'none',
+            outlineWidth: 0,
+            caretColor: '#000814',
+          } as any)
+        : null;
 
-  // ── Derived Display Values (Safe against undefined / null) ──
-  const displayHour = hasValidHour ? String(value!.hour) : '';
-  const displayMinute = hasValidMinute ? String(value!.minute).padStart(2, '0') : '';
-  const displayPeriod = hasValidPeriod ? value!.period! : defaultPeriod;
+    return (
+      <View style={styles.container}>
+        {/* ── Pill Input Container ── */}
+        <View
+          style={[
+            styles.pillContainer,
+            error ? styles.pillBorderError : null,
+            isActive ? styles.pillActiveBorder : null,
+          ]}
+        >
+          {/* Background tap catcher for padding area (synchronous focus, non-focusable) */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={handlePillBackgroundPress}
+            accessible={false}
+            focusable={false}
+            {...(Platform.OS === 'web' ? ({ tabIndex: -1 } as any) : {})}
+          />
 
-  const placeholderHour = placeholder.split(':')[0]?.trim() || '0';
-  const placeholderMinute = '00';
-
-  return (
-    <View style={styles.container}>
-      {/* ── Pill Input Container ── */}
-      <View
-        style={[
-          styles.pillContainer,
-          error ? styles.pillBorderError : null,
-          activeSection !== null ? styles.pillActiveBorder : null,
-        ]}
-      >
-        {!isSet && activeSection === null ? (
-          /* Empty state: show placeholder as a single clickable touchable */
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.placeholderTouchable}
-            onPress={handlePillPress}
-            accessibilityLabel={`${label}, ${placeholder}`}
+          {/* ── Direct Segmented Inputs: [Hour] : [Minute] [am/pm] ── */}
+          <View
+            style={[
+              styles.segmentsRow,
+              clearable && isSet ? styles.segmentsRowClearable : null,
+            ]}
           >
-            <Text style={styles.placeholderText} numberOfLines={1}>
-              {placeholder}
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          /* Filled / Active state: three separate segmented targets */
-          <View style={styles.segmentsRow}>
-            {/* 1. Hour Segment */}
-            <TouchableOpacity
-              activeOpacity={0.7}
+            {/* 1. Hour Direct TextInput */}
+            <View
               style={[
-                styles.segmentTouch,
+                styles.segmentWrap,
                 activeSection === 'hour' && styles.activeSegment,
               ]}
-              onPress={() => handleSelectSection('hour')}
-              accessibilityRole="spinbutton"
-              accessibilityLabel={hourAccessibilityLabel || `${label} hour`}
-              accessibilityValue={{ text: hasValidHour ? displayHour : 'Empty' }}
             >
-              <Text
+              <TextInput
+                ref={hourRef}
+                value={hourText}
+                onChangeText={handleHourChange}
+                onFocus={handleHourFocus}
+                onBlur={handleHourBlur}
+                onSubmitEditing={() => minuteRef.current?.focus()}
+                placeholder={placeholderHour}
+                placeholderTextColor="rgba(192, 192, 204, 0.85)"
+                keyboardType="number-pad"
+                inputMode="numeric"
+                returnKeyType="next"
+                maxLength={3}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                selectTextOnFocus={false}
+                accessibilityLabel={hourAccessibilityLabel || `${label} hour`}
                 style={[
-                  styles.segmentText,
-                  !hasValidHour && !hourBuffer && styles.segmentTextPlaceholder,
+                  styles.hourInput,
+                  !isSet && !isActive && styles.segmentInputEmpty,
                   activeSection === 'hour' && styles.segmentTextActive,
+                  webInputStyle,
                 ]}
-              >
-                {hourBuffer ? hourBuffer : (hasValidHour ? displayHour : placeholderHour)}
-              </Text>
-            </TouchableOpacity>
+              />
+            </View>
 
             {/* Separator Colon */}
             <Text
+              pointerEvents="none"
               style={[
                 styles.colonText,
-                !hasValidHour && !hasValidMinute && styles.colonTextPlaceholder,
+                !isSet && !isActive && styles.colonTextPlaceholder,
               ]}
             >
               :
             </Text>
 
-            {/* 2. Minute Segment */}
-            <TouchableOpacity
-              activeOpacity={0.7}
+            {/* 2. Minute Direct TextInput */}
+            <View
               style={[
-                styles.segmentTouch,
+                styles.segmentWrap,
                 activeSection === 'minute' && styles.activeSegment,
               ]}
-              onPress={() => handleSelectSection('minute')}
-              accessibilityRole="spinbutton"
-              accessibilityLabel={minuteAccessibilityLabel || `${label} minutes`}
-              accessibilityValue={{ text: hasValidMinute ? displayMinute : '00' }}
             >
-              <Text
+              <TextInput
+                ref={minuteRef}
+                value={minuteText}
+                onChangeText={handleMinuteChange}
+                onKeyPress={handleMinuteKeyPress}
+                onFocus={handleMinuteFocus}
+                onBlur={handleMinuteBlur}
+                onSubmitEditing={() => {
+                  if (onComplete) {
+                    onComplete();
+                  } else {
+                    minuteRef.current?.blur();
+                  }
+                }}
+                placeholder={placeholderMinute}
+                placeholderTextColor="rgba(192, 192, 204, 0.85)"
+                keyboardType="number-pad"
+                inputMode="numeric"
+                returnKeyType={returnKeyType}
+                maxLength={3}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                selectTextOnFocus={false}
+                accessibilityLabel={minuteAccessibilityLabel || `${label} minutes`}
                 style={[
-                  styles.segmentText,
-                  !hasValidMinute && !minuteBuffer && styles.segmentTextPlaceholder,
+                  styles.minuteInput,
+                  !isSet && !isActive && styles.segmentInputEmpty,
                   activeSection === 'minute' && styles.segmentTextActive,
+                  webInputStyle,
                 ]}
-              >
-                {minuteBuffer ? minuteBuffer : (hasValidMinute ? displayMinute : placeholderMinute)}
-              </Text>
-            </TouchableOpacity>
+              />
+            </View>
 
             {/* Space before period */}
             <View style={styles.periodSpacer} />
 
-            {/* 3. Period Segment (am / pm) */}
+            {/* 3. Period Toggle (am / pm) */}
             <TouchableOpacity
               activeOpacity={0.7}
-              style={[
-                styles.segmentTouch,
-                activeSection === 'period' && styles.activeSegment,
-              ]}
-              onPress={() => handleSelectSection('period')}
+              style={styles.periodTouch}
+              onPress={handleTogglePeriod}
               accessibilityRole="button"
               accessibilityLabel={periodAccessibilityLabel || `${label} am or pm`}
-              accessibilityValue={{ text: displayPeriod }}
+              accessibilityValue={{ text: currentPeriod }}
             >
               <Text
                 style={[
-                  styles.segmentText,
-                  !hasValidPeriod && styles.segmentTextPlaceholder,
-                  activeSection === 'period' && styles.segmentTextActive,
+                  styles.periodText,
+                  !isSet && !isActive && styles.segmentTextPlaceholder,
                 ]}
               >
-                {displayPeriod}
+                {currentPeriod}
               </Text>
             </TouchableOpacity>
           </View>
-        )}
 
-        {/* ── Hidden Digit-Capture TextInput (single capture point for number pad) ── */}
-        <TextInput
-          ref={inputRef}
-          style={styles.hiddenInput}
-          keyboardType="number-pad"
-          value={hiddenText}
-          onChangeText={handleChangeText}
-          onKeyPress={handleKeyPress}
-          onFocus={onFocus}
-          onBlur={handleBlur}
-          autoCapitalize="none"
-          autoCorrect={false}
-          caretHidden={true}
-          contextMenuHidden={true}
-          selectTextOnFocus={false}
-          // Font size >= 16 prevents mobile Safari/Chrome viewport zoom on focus
-          // aria-hidden prevents screen reader focus collision with the segmented touchables
-          {...Platform.select({
-            web: {
-              style: {
-                ...styles.hiddenInput,
-                outlineStyle: 'none',
-              },
-            },
-          })}
-        />
+          {/* ── Clear Button (Frame E1 / E5: circle-x 24x24) ── */}
+          {clearable && isSet && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={styles.clearBadgeButton}
+              onPress={handleClear}
+              accessibilityRole="button"
+              accessibilityLabel={`Clear ${label}`}
+            >
+              <CircleXBadgeIcon size={24} />
+            </TouchableOpacity>
+          )}
+        </View>
 
-        {/* ── Clear Button (Frame E1 / E5: circle-x 24x24) ── */}
-        {clearable && isSet && (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={styles.clearBadgeButton}
-            onPress={handleClear}
-            accessibilityRole="button"
-            accessibilityLabel={`Clear ${label}`}
-          >
-            <CircleXBadgeIcon size={24} />
-          </TouchableOpacity>
-        )}
+        {/* ── Required Error Message ── */}
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
       </View>
+    );
+  }
+);
 
-      {/* ── Required Error Message ── */}
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-    </View>
-  );
-};
+TimeSegmentInput.displayName = 'TimeSegmentInput';
 
 export default TimeSegmentInput;
 
@@ -564,6 +652,7 @@ const styles = StyleSheet.create({
     height: 24,
     justifyContent: 'center',
     alignItems: 'center',
+    zIndex: 5,
   },
   pillContainer: {
     width: '100%',
@@ -576,8 +665,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -588,29 +677,17 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 8, 20, 0.96)',
     borderWidth: 1.5,
   },
-  placeholderTouchable: {
-    flex: 1,
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  placeholderText: {
-    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
-    fontWeight: '400',
-    fontSize: 16,
-    lineHeight: 24,
-    letterSpacing: 0.2,
-    color: 'rgba(192, 192, 204, 0.75)',
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
   segmentsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
-  segmentTouch: {
-    paddingHorizontal: 4,
+  segmentsRowClearable: {
+    paddingRight: 22,
+  },
+  segmentWrap: {
+    paddingHorizontal: 3,
     paddingVertical: 2,
     borderRadius: 6,
     borderBottomWidth: 1.5,
@@ -618,12 +695,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  /* Active segment styling from theme tokens: darker text + subtle 1.5px dark bottom indicator */
   activeSegment: {
     backgroundColor: 'rgba(0, 8, 20, 0.05)',
     borderBottomColor: 'rgba(0, 8, 20, 0.96)',
   },
-  segmentText: {
+  hourInput: {
+    width: 28,
+    height: 26,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    textAlign: 'center',
     fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
     fontWeight: '500',
     fontSize: 18,
@@ -632,8 +713,24 @@ const styles = StyleSheet.create({
     color: '#000814',
     includeFontPadding: false,
   },
-  segmentTextPlaceholder: {
-    color: 'rgba(192, 192, 204, 0.96)',
+  minuteInput: {
+    width: 30,
+    height: 26,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    textAlign: 'center',
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
+    fontWeight: '500',
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: 0.2,
+    color: '#000814',
+    includeFontPadding: false,
+  },
+  segmentInputEmpty: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontWeight: '400',
+    fontSize: 16,
   },
   segmentTextActive: {
     color: '#000814',
@@ -649,10 +746,35 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   colonTextPlaceholder: {
-    color: 'rgba(192, 192, 204, 0.96)',
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontWeight: '400',
+    fontSize: 16,
+    color: 'rgba(192, 192, 204, 0.85)',
   },
   periodSpacer: {
-    width: 5,
+    width: 4,
+  },
+  periodTouch: {
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodText: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
+    fontWeight: '500',
+    fontSize: 17,
+    lineHeight: 24,
+    letterSpacing: 0.2,
+    color: '#000814',
+    includeFontPadding: false,
+  },
+  segmentTextPlaceholder: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontWeight: '400',
+    fontSize: 16,
+    color: 'rgba(192, 192, 204, 0.85)',
   },
   errorText: {
     fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
@@ -661,16 +783,5 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 4,
     includeFontPadding: false,
-  },
-  /* Hidden digit capture input: absolute zero-impact capture element with font-size >= 16 */
-  hiddenInput: {
-    position: 'absolute',
-    top: -100,
-    left: -100,
-    width: 1,
-    height: 1,
-    opacity: 0.01,
-    fontSize: 16,
-    color: 'transparent',
   },
 });

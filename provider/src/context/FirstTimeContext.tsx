@@ -15,6 +15,7 @@ import {
 import { TUTORIAL_STEPS, TutorialStep } from '../constants/tutorialSteps';
 import { loadFromStorage, saveToStorage, removeFromStorage, STORAGE_KEYS } from '../utils/providerStorage';
 import { useProviderOnboarding, HAS_SEEN_TUTORIAL_KEY } from './ProviderOnboardingContext';
+import { trackTutorialEvent } from '../utils/analytics';
 
 export const PAYOUT_PROMPT_DELAY_MS = 5 * 60 * 1000; // 5 minutes (300,000ms)
 
@@ -687,6 +688,7 @@ export const FirstTimeProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const finishTour = useCallback(() => {
+    trackTutorialEvent('completed', TUTORIAL_STEPS.length, 'business');
     setActiveTargetRect(null);
     setPhase('completion');
   }, []);
@@ -710,8 +712,9 @@ export const FirstTimeProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [scrollToTarget, setHasSeenFirstTime]);
 
   const skipTour = useCallback(() => {
+    trackTutorialEvent('skipped', stepIndex + 1, 'business');
     handleCloseCompletion();
-  }, [handleCloseCompletion]);
+  }, [handleCloseCompletion, stepIndex]);
 
   const triggerConnectPrompt = useCallback(() => {
     setPhase('connectPrompt');

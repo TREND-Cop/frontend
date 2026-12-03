@@ -1,8 +1,9 @@
 import '../utils/safeNavigation';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 export { ErrorBoundary } from 'expo-router';
+import { initAnalytics, trackScreenView } from '../utils/analytics';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -86,6 +87,14 @@ import { StaffAppointmentsProvider } from '../context/StaffAppointmentsContext';
 import { ExitAppDialog } from '../components/ExitAppDialog';
 
 export default function RootLayout() {
+  const pathname = usePathname();
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+  useEffect(() => {
+    if (pathname) trackScreenView(pathname);
+  }, [pathname]);
+
   const [fontsLoaded] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
