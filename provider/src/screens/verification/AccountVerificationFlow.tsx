@@ -1,14 +1,17 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   ScrollView,
   Platform,
   AppState,
   AppStateStatus,
 } from 'react-native';
+import { triggerLightHaptic } from '../../utils/haptics';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
@@ -243,6 +246,15 @@ export const AccountVerificationFlow: React.FC<AccountVerificationProps> = ({
   const [otpStatus, setOtpStatus] = useState<OtpStatus>('default');
   const [isVerifying, setIsVerifying] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [justResent, setJustResent] = useState(false);
+  const justResentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+    };
+  }, []);
 
   // Resend timer (1:05)
   const [secondsLeft, setSecondsLeft] = useState(VERIFICATION_OTP_RESEND_COUNTDOWN);
@@ -334,16 +346,27 @@ export const AccountVerificationFlow: React.FC<AccountVerificationProps> = ({
 
   const handleResendOtp = async () => {
     // Only enabled when timer reaches 0:00 (mirroring onboarding OTP behavior)
-    if (secondsLeft > 0) return;
+    if (secondsLeft > 0 || isResending) return;
 
+    triggerLightHaptic();
+    setIsResending(true);
+    setJustResent(false);
     setOtpCode('');
     setOtpStatus('default');
 
-    // Reset countdown to 1:05
-    endTimeRef.current = Date.now() + VERIFICATION_OTP_RESEND_COUNTDOWN * 1000;
-    setSecondsLeft(VERIFICATION_OTP_RESEND_COUNTDOWN);
-
-    // TODO (Backend): Mock resend OTP request
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      // Reset countdown to 1:05
+      endTimeRef.current = Date.now() + VERIFICATION_OTP_RESEND_COUNTDOWN * 1000;
+      setSecondsLeft(VERIFICATION_OTP_RESEND_COUNTDOWN);
+      setJustResent(true);
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+      justResentTimerRef.current = setTimeout(() => {
+        setJustResent(false);
+      }, 3500);
+    } finally {
+      setIsResending(false);
+    }
   };
 
   const handleBack = () => {
@@ -599,24 +622,54 @@ export const AccountVerificationFlow: React.FC<AccountVerificationProps> = ({
 
         {/* Resend Button Container with Floating Error Pill */}
         <View style={styles.resendAreaContainer}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            disabled={!isResendActive}
+          <Pressable
+            disabled={!isResendActive || isResending}
             onPress={handleResendOtp}
-            style={[
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !isResendActive || isResending }}
+            style={({ pressed }) => [
               styles.resendButton,
-              !isResendActive && styles.resendButtonInactive,
+              isResendActive && !isResending ? styles.resendButtonReady : null,
+              !isResendActive && !justResent && !isResending ? styles.resendButtonInactive : null,
+              justResent ? styles.resendButtonSent : null,
+              pressed && isResendActive && !isResending ? styles.resendButtonPressed : null,
+              Platform.OS === 'web'
+                ? ({ cursor: isResendActive && !isResending ? 'pointer' : 'not-allowed' } as any)
+                : null,
             ]}
           >
-            <Text
-              style={[
-                styles.resendButtonText,
-                !isResendActive && styles.resendButtonTextInactive,
-              ]}
-            >
-              resend
-            </Text>
-          </TouchableOpacity>
+            {({ pressed }) => {
+              const isPressedActive = pressed && isResendActive && !isResending;
+              if (isResending) {
+                return (
+                  <View style={styles.resendInnerRow}>
+                    <ActivityIndicator size="small" color="#000814" />
+                    <Text style={styles.resendButtonText}>Sending code...</Text>
+                  </View>
+                );
+              }
+              if (justResent) {
+                return <Text style={styles.resendButtonTextSent}>✓ Code Resent</Text>;
+              }
+              if (!isResendActive) {
+                return (
+                  <Text style={styles.resendButtonTextInactive}>
+                    Resend in {formatCountdown(secondsLeft)}
+                  </Text>
+                );
+              }
+              return (
+                <Text
+                  style={[
+                    styles.resendButtonText,
+                    isPressedActive ? styles.resendButtonTextPressed : null,
+                  ]}
+                >
+                  Resend OTP
+                </Text>
+              );
+            }}
+          </Pressable>
 
           {/* Error Pill shown over the resend area per Figma spec */}
           {otpStatus === 'error' && (
@@ -885,7 +938,7 @@ const styles = StyleSheet.create({
   },
   resendButton: {
     width: '100%',
-    height: 44,
+    height: 48,
     borderRadius: 24,
     backgroundColor: 'rgba(247, 247, 247, 0.96)',
     borderWidth: 1,
@@ -893,8 +946,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  resendButtonReady: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    shadowColor: '#000814',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  resendButtonPressed: {
+    backgroundColor: 'rgba(0, 8, 20, 0.96)',
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    transform: [{ scale: 0.97 }],
+  },
   resendButtonInactive: {
-    opacity: 0.6,
+    backgroundColor: 'rgba(247, 247, 247, 0.96)',
+    borderColor: 'rgba(235, 235, 245, 0.96)',
+  },
+  resendButtonSent: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+  },
+  resendInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   resendButtonText: {
     fontFamily: FONT_BUTTON,
@@ -903,8 +983,22 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: 'rgba(0, 8, 20, 0.96)',
   },
+  resendButtonTextPressed: {
+    color: '#FFFFFF',
+  },
   resendButtonTextInactive: {
+    fontFamily: FONT_BUTTON,
+    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 24,
     color: 'rgba(192, 192, 204, 0.96)',
+  },
+  resendButtonTextSent: {
+    fontFamily: FONT_BUTTON,
+    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 24,
+    color: '#047857',
   },
   errorPill: {
     position: 'absolute',

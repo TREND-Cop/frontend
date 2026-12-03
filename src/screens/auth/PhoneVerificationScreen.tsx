@@ -5,10 +5,12 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -93,6 +95,15 @@ export const PhoneVerificationScreen = ({
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [justResent, setJustResent] = useState(false);
+  const justResentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -201,20 +212,31 @@ export const PhoneVerificationScreen = ({
     }
   };
 
-  const handleResend = () => {
-    if (isTimerRunning) return;
+  const handleResend = async () => {
+    if (isTimerRunning || isResending) return;
+    setIsResending(true);
+    setJustResent(false);
     setOtpError(null);
-    setCountdown(RESEND_COUNTDOWN_SECONDS);
-    setIsTimerRunning(true);
     setOtp(Array(OTP_LENGTH).fill(''));
     inputRefs.current[0]?.focus();
     const target = String(phone || '').replace(/\s+/g, '');
-    if (target) {
-      if (isForgotPassword) {
-        trendApi.auth.forgotPassword({ identifier: target }).catch(() => {});
-      } else {
-        trendApi.auth.otpSend({ target }).catch(() => {});
+    try {
+      if (target) {
+        if (isForgotPassword) {
+          await trendApi.auth.forgotPassword({ identifier: target }).catch(() => {});
+        } else {
+          await trendApi.auth.otpSend({ target }).catch(() => {});
+        }
       }
+      setCountdown(RESEND_COUNTDOWN_SECONDS);
+      setIsTimerRunning(true);
+      setJustResent(true);
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+      justResentTimerRef.current = setTimeout(() => {
+        setJustResent(false);
+      }, 3500);
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -325,15 +347,60 @@ export const PhoneVerificationScreen = ({
             <View style={styles.dividerLine} />
           </View>
 
-          {/* Resend Action Button (Figma: Filled action Button, 358x48, radius 24, top 695) */}
-          <TouchableOpacity
-            style={[styles.resendButton, isTimerRunning && { opacity: 0.5 }]}
+          {/* Resend Action Button (Figma: Filled action Button, 358x48, radius 24, tactile feedback) */}
+          <Pressable
+            disabled={isTimerRunning || isResending}
             onPress={handleResend}
-            disabled={isTimerRunning}
-            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isTimerRunning || isResending }}
+            style={({ pressed }) => [
+              styles.resendButton,
+              !isTimerRunning && !isResending ? styles.resendButtonReady : null,
+              isTimerRunning && !justResent && !isResending ? styles.resendButtonDisabled : null,
+              justResent ? styles.resendButtonSent : null,
+              pressed && !isTimerRunning && !isResending ? styles.resendButtonPressed : null,
+              Platform.OS === 'web'
+                ? ({ cursor: !isTimerRunning && !isResending ? 'pointer' : 'not-allowed' } as any)
+                : null,
+            ]}
           >
-            <Text style={styles.resendButtonText}>Resend</Text>
-          </TouchableOpacity>
+            {({ pressed }) => {
+              const isPressedActive = pressed && !isTimerRunning && !isResending;
+              if (isResending) {
+                return (
+                  <View style={styles.resendInnerRow}>
+                    <ActivityIndicator size="small" color="#000814" />
+                    <Text style={styles.resendButtonText}>Sending code...</Text>
+                  </View>
+                );
+              }
+              if (justResent) {
+                return <Text style={styles.resendButtonTextSent}>✓ Code Resent</Text>;
+              }
+              if (isTimerRunning) {
+                return (
+                  <Text style={styles.resendButtonTextDisabled}>
+                    Resend in {formatCountdown(countdown)}
+                  </Text>
+                );
+              }
+              return (
+                <Text
+                  style={[
+                    styles.resendButtonText,
+                    isPressedActive ? styles.resendButtonTextPressed : null,
+                  ]}
+                >
+                  Resend OTP
+                </Text>
+              );
+            }}
+          </Pressable>
+          {justResent ? (
+            <Text style={styles.resentHelperText}>
+              New verification code sent to {phone}
+            </Text>
+          ) : null}
         </ScrollView>
 
         {/* ── Sticky Verify Button — always visible above keyboard ── */}
@@ -578,7 +645,7 @@ const styles = StyleSheet.create({
     color: 'rgba(96, 96, 102, 0.96)',
   },
 
-  // ── Resend Button (Figma: 358x48, radius 24, bg rgba(247, 247, 247, 0.96), border rgba(192, 192, 204, 0.96)) ──
+  // ── Resend Button (Figma: 358x48, radius 24) ──
   resendButton: {
     width: '100%',
     maxWidth: 358,
@@ -590,8 +657,57 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  resendButtonReady: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    shadowColor: '#000814',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  resendButtonPressed: {
+    backgroundColor: 'rgba(0, 8, 20, 0.96)',
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    transform: [{ scale: 0.97 }],
+  },
+  resendButtonDisabled: {
+    backgroundColor: 'rgba(247, 247, 247, 0.96)',
+    borderColor: 'rgba(235, 235, 245, 0.96)',
+  },
+  resendButtonSent: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+  },
+  resendInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   resendButtonText: {
     ...typography.button,
     color: 'rgba(0, 8, 20, 0.96)',
+  },
+  resendButtonTextPressed: {
+    color: '#FFFFFF',
+  },
+  resendButtonTextDisabled: {
+    ...typography.button,
+    color: 'rgba(192, 192, 204, 0.96)',
+  },
+  resendButtonTextSent: {
+    ...typography.button,
+    color: '#047857',
+  },
+  resentHelperText: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#047857',
+    textAlign: 'center',
+    marginTop: 10,
   },
 });

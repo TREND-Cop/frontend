@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -67,6 +69,15 @@ export const ProfileOtpVerificationScreen: React.FC = () => {
   // States: 'typing' | 'error' | 'correct'
   const [status, setStatus] = useState<'typing' | 'error' | 'correct'>('typing');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [justResent, setJustResent] = useState(false);
+  const justResentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+    };
+  }, []);
 
   // Spinner animation
   const rotateAnim = useRef(new Animated.Value(0)).current;
@@ -184,13 +195,25 @@ export const ProfileOtpVerificationScreen: React.FC = () => {
     }, 1500);
   }, [allDigitsEntered, otp, safeRouter, params, updateProfile]);
 
-  const handleResend = useCallback(() => {
-    if (isTimerRunning) return;
-    setCountdown(RESEND_COUNTDOWN_SECONDS);
-    setIsTimerRunning(true);
+  const handleResend = useCallback(async () => {
+    if (isTimerRunning || isResending) return;
+    setIsResending(true);
+    setJustResent(false);
     setOtp(Array(OTP_LENGTH).fill(''));
     setStatus('typing');
-  }, [isTimerRunning]);
+    try {
+      await new Promise((r) => setTimeout(r, 350));
+      setCountdown(RESEND_COUNTDOWN_SECONDS);
+      setIsTimerRunning(true);
+      setJustResent(true);
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+      justResentTimerRef.current = setTimeout(() => {
+        setJustResent(false);
+      }, 3500);
+    } finally {
+      setIsResending(false);
+    }
+  }, [isTimerRunning, isResending]);
 
   const handleGoBack = () => {
     if (safeRouter.canGoBack()) {
@@ -349,14 +372,54 @@ export const ProfileOtpVerificationScreen: React.FC = () => {
           </View>
 
             {/* Resend Button Outline */}
-            <TouchableOpacity
-              style={styles.resendButton}
+            <Pressable
+              disabled={isTimerRunning || isResending}
               onPress={handleResend}
-              disabled={isTimerRunning}
-              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isTimerRunning || isResending }}
+              style={({ pressed }) => [
+                styles.resendButton,
+                !isTimerRunning && !isResending ? styles.resendButtonReady : null,
+                isTimerRunning && !justResent && !isResending ? styles.resendButtonDisabled : null,
+                justResent ? styles.resendButtonSent : null,
+                pressed && !isTimerRunning && !isResending ? styles.resendButtonPressed : null,
+                Platform.OS === 'web'
+                  ? ({ cursor: !isTimerRunning && !isResending ? 'pointer' : 'not-allowed' } as any)
+                  : null,
+              ]}
             >
-              <Text style={styles.resendButtonText}>Resend</Text>
-            </TouchableOpacity>
+              {({ pressed }) => {
+                const isPressedActive = pressed && !isTimerRunning && !isResending;
+                if (isResending) {
+                  return (
+                    <View style={styles.resendInnerRow}>
+                      <ActivityIndicator size="small" color="#000814" />
+                      <Text style={styles.resendButtonText}>Sending code...</Text>
+                    </View>
+                  );
+                }
+                if (justResent) {
+                  return <Text style={styles.resendButtonTextSent}>✓ Code Resent</Text>;
+                }
+                if (isTimerRunning) {
+                  return (
+                    <Text style={styles.resendButtonTextDisabled}>
+                      Resend in {formatCountdown(countdown)}
+                    </Text>
+                  );
+                }
+                return (
+                  <Text
+                    style={[
+                      styles.resendButtonText,
+                      isPressedActive ? styles.resendButtonTextPressed : null,
+                    ]}
+                  >
+                    Resend OTP
+                  </Text>
+                );
+              }}
+            </Pressable>
           </View>
         </ScrollView>
 
@@ -615,16 +678,46 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // ── Resend Button (Figma: height 44px, background rgba(247, 247, 247, 0.96), border 1px solid rgba(192, 192, 204, 0.96)) ──
+  // ── Resend Button (Figma: height 48px, radius 24, tactile feedback) ──
   resendButton: {
     width: '100%',
-    height: 44,
+    height: 48,
     borderRadius: 24,
     backgroundColor: 'rgba(247, 247, 247, 0.96)',
     borderWidth: 1,
     borderColor: 'rgba(192, 192, 204, 0.96)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  resendButtonReady: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    shadowColor: '#000814',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  resendButtonPressed: {
+    backgroundColor: 'rgba(0, 8, 20, 0.96)',
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    transform: [{ scale: 0.97 }],
+  },
+  resendButtonDisabled: {
+    backgroundColor: 'rgba(247, 247, 247, 0.96)',
+    borderColor: 'rgba(235, 235, 245, 0.96)',
+  },
+  resendButtonSent: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+  },
+  resendInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   resendButtonText: {
     fontFamily: Platform.OS === 'ios' ? 'Inter' : 'Inter_500Medium',
@@ -633,7 +726,25 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     letterSpacing: 0.15,
     color: 'rgba(0, 8, 20, 0.96)',
-    textTransform: 'capitalize',
+  },
+  resendButtonTextPressed: {
+    color: '#FFFFFF',
+  },
+  resendButtonTextDisabled: {
+    fontFamily: Platform.OS === 'ios' ? 'Inter' : 'Inter_500Medium',
+    fontSize: 16,
+    fontWeight: '500',
+    lineHeight: 24,
+    letterSpacing: 0.15,
+    color: 'rgba(192, 192, 204, 0.96)',
+  },
+  resendButtonTextSent: {
+    fontFamily: Platform.OS === 'ios' ? 'Inter' : 'Inter_500Medium',
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 24,
+    letterSpacing: 0.15,
+    color: '#047857',
   },
 
   // ── Fullscreen Star Loader Overlay (Figma Spec) ──

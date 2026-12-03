@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
@@ -13,6 +15,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSafeRouter } from '../../utils/safeNavigation';
+import { triggerLightHaptic } from '../../utils/haptics';
 import Svg, { Path } from 'react-native-svg';
 import { useProviderOnboarding } from '../../context/ProviderOnboardingContext';
 import { OtpInput, OtpStatus, OTP_LENGTH } from '../../components/OtpInput';
@@ -84,6 +87,15 @@ export const BusinessOtpScreen: React.FC = () => {
   const [status, setStatus] = useState<OtpStatus>('default');
   const [errorMessage, setErrorMessage] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [justResent, setJustResent] = useState(false);
+  const justResentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+    };
+  }, []);
 
   // Resend Countdown Timer (computed from target end timestamp)
   const [secondsLeft, setSecondsLeft] = useState(OTP_RESEND_COUNTDOWN_SECONDS);
@@ -150,23 +162,34 @@ export const BusinessOtpScreen: React.FC = () => {
   };
 
   const handleResendPress = async () => {
-    // Only acts when timer is at 0:00
-    if (secondsLeft > 0) return;
+    // Only acts when timer is at 0:00 and not already sending
+    if (secondsLeft > 0 || isResending) return;
 
-    // Reset code and errors
+    triggerLightHaptic();
+    setIsResending(true);
+    setJustResent(false);
     setCode('');
     setStatus('default');
     setErrorMessage('');
 
-    // Restart timer from 1:05
-    endTimeRef.current = Date.now() + OTP_RESEND_COUNTDOWN_SECONDS * 1000;
-    setSecondsLeft(OTP_RESEND_COUNTDOWN_SECONDS);
+    try {
+      // Call live OTP send endpoint
+      const target = fullPhone.replace(/\s+/g, '');
+      const apiRes = await trendApi.auth.otpSend({ target });
+      if (!apiRes.ok) {
+        await requestOtp(fullPhone);
+      }
 
-    // Call live OTP send endpoint
-    const target = fullPhone.replace(/\s+/g, '');
-    const apiRes = await trendApi.auth.otpSend({ target });
-    if (!apiRes.ok) {
-      await requestOtp(fullPhone);
+      // Restart timer from 1:05 and show unmistakable confirmation state
+      endTimeRef.current = Date.now() + OTP_RESEND_COUNTDOWN_SECONDS * 1000;
+      setSecondsLeft(OTP_RESEND_COUNTDOWN_SECONDS);
+      setJustResent(true);
+      if (justResentTimerRef.current) clearTimeout(justResentTimerRef.current);
+      justResentTimerRef.current = setTimeout(() => {
+        setJustResent(false);
+      }, 3500);
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -271,14 +294,61 @@ export const BusinessOtpScreen: React.FC = () => {
             <View style={styles.dividerLine} />
           </View>
 
-          {/* Resend Button */}
-          <TouchableOpacity
-            activeOpacity={secondsLeft === 0 ? 0.85 : 1}
-            style={styles.resendButton}
+          {/* Resend Button (tactile press + spinner + green sent confirmation + clear disabled countdown) */}
+          <Pressable
+            disabled={secondsLeft > 0 || isResending}
             onPress={handleResendPress}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: secondsLeft > 0 || isResending }}
+            style={({ pressed }) => [
+              styles.resendButton,
+              secondsLeft === 0 && !isResending ? styles.resendButtonReady : null,
+              secondsLeft > 0 && !justResent && !isResending ? styles.resendButtonDisabled : null,
+              justResent ? styles.resendButtonSent : null,
+              pressed && secondsLeft === 0 && !isResending ? styles.resendButtonPressed : null,
+              Platform.OS === 'web'
+                ? ({ cursor: secondsLeft === 0 && !isResending ? 'pointer' : 'not-allowed' } as any)
+                : null,
+            ]}
           >
-            <Text style={styles.resendText}>resend</Text>
-          </TouchableOpacity>
+            {({ pressed }) => {
+              const isPressedActive = pressed && secondsLeft === 0 && !isResending;
+              if (isResending) {
+                return (
+                  <View style={styles.resendInnerRow}>
+                    <ActivityIndicator size="small" color="#000814" />
+                    <Text style={styles.resendText}>Sending code...</Text>
+                  </View>
+                );
+              }
+              if (justResent) {
+                return <Text style={styles.resendTextSent}>✓ Code Resent</Text>;
+              }
+              if (secondsLeft > 0) {
+                return (
+                  <Text style={styles.resendTextDisabled}>
+                    Resend in {formatCountdown(secondsLeft)}
+                  </Text>
+                );
+              }
+              return (
+                <Text
+                  style={[
+                    styles.resendText,
+                    isPressedActive ? styles.resendTextPressed : null,
+                  ]}
+                >
+                  Resend OTP
+                </Text>
+              );
+            }}
+          </Pressable>
+
+          {justResent ? (
+            <Text style={styles.resentHelperText}>
+              New verification code sent to {fullPhone}
+            </Text>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -460,7 +530,8 @@ const styles = StyleSheet.create({
     color: 'rgba(96, 96, 102, 0.96)',
   },
   resendButton: {
-    width: 358,
+    width: '100%',
+    maxWidth: 358,
     height: 48,
     borderRadius: 24,
     backgroundColor: 'rgba(247, 247, 247, 0.96)',
@@ -470,11 +541,68 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 12,
   },
+  resendButtonReady: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    shadowColor: '#000814',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  resendButtonPressed: {
+    backgroundColor: 'rgba(0, 8, 20, 0.96)',
+    borderColor: 'rgba(0, 8, 20, 0.96)',
+    transform: [{ scale: 0.97 }],
+  },
+  resendButtonDisabled: {
+    backgroundColor: 'rgba(247, 247, 247, 0.96)',
+    borderWidth: 1,
+    borderColor: 'rgba(235, 235, 245, 0.96)',
+  },
+  resendButtonSent: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+  },
+  resendInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   resendText: {
     fontFamily: FONT_BUTTON,
     fontWeight: '500',
     fontSize: 16,
     lineHeight: 24,
     color: 'rgba(0, 8, 20, 0.96)',
+  },
+  resendTextPressed: {
+    color: '#FFFFFF',
+  },
+  resendTextDisabled: {
+    fontFamily: FONT_BUTTON,
+    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 24,
+    color: 'rgba(192, 192, 204, 0.96)',
+  },
+  resendTextSent: {
+    fontFamily: FONT_BUTTON,
+    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 24,
+    color: '#047857',
+  },
+  resentHelperText: {
+    fontFamily: FONT_REGULAR,
+    fontWeight: '400',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#047857',
+    textAlign: 'center',
+    marginTop: 10,
   },
 });
