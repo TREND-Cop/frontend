@@ -430,7 +430,8 @@ export const trendApi = {
       filename = 'upload.jpg',
       mimeType = 'image/jpeg',
       role?: ProviderAuthRole,
-      context?: 'salon_photo' | 'service_photo' | 'portfolio_photo' | 'logo' | 'avatar' | 'chat' | 'report'
+      context?: 'salon_photo' | 'service_photo' | 'portfolio_photo' | 'logo' | 'avatar' | 'chat' | 'report',
+      options?: { suppressNotice?: boolean }
     ) => {
       if (!uri) {
         return { ok: false, status: 0, data: null, error: 'Missing file URI' } as ApiResponse<any>;
@@ -473,6 +474,7 @@ export const trendApi = {
         timeoutMs: 30000,
       });
       if (
+        !options?.suppressNotice &&
         res.ok &&
         (res.data?.flagged || res.data?.moderation_status === 'pending_review') &&
         Date.now() - lastFlaggedNoticeAt > 5000

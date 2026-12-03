@@ -6,7 +6,7 @@ import {
   LayoutChangeEvent,
   ViewStyle,
 } from 'react-native';
-import { ImageUploadTile } from './ImageUploadTile';
+import { ImageUploadTile, PhotoSlotStatus } from './ImageUploadTile';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -39,6 +39,8 @@ export interface ImageUploadGridProps {
   accessibilityLabelPrefix?: string;
   /** Optional container style */
   style?: ViewStyle;
+  /** Optional per-slot upload/moderation statuses */
+  slotStatuses?: PhotoSlotStatus[];
 }
 
 /**
@@ -67,6 +69,7 @@ export const ImageUploadGrid: React.FC<ImageUploadGridProps> = ({
   onRemoveImage,
   accessibilityLabelPrefix = 'Service photo',
   style,
+  slotStatuses,
 }) => {
   // Initial fallback container width (assuming standard 16px side padding, capped at 358px on 390dp frame)
   const initialWidth = Math.max(280, Math.min(SCREEN_WIDTH - 32, 358));
@@ -126,6 +129,7 @@ export const ImageUploadGrid: React.FC<ImageUploadGridProps> = ({
               onPress={() => onSlotPress(slotIndex)}
               onRemove={onRemoveImage ? () => onRemoveImage(slotIndex) : undefined}
               accessibilityLabel={`${accessibilityLabelPrefix} slot ${slotIndex + 1}`}
+              status={slotStatuses?.[slotIndex] || 'idle'}
             />
           ))}
         </View>

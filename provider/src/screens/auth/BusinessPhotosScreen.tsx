@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { AmenitiesBottomSheet } from '../../components/AmenitiesBottomSheet';
 import { ImageUploadGrid } from '../../components/ImageUploadGrid';
+import { PhotoSlotStatus } from '../../components/ImageUploadTile';
 import { NativeDockSpacer } from '../../components/NativeDockSpacer';
 import { OperatingDaysBottomSheet } from '../../components/OperatingDaysBottomSheet';
 import { ProviderPhotoUploadSheet } from '../../components/ProviderPhotoUploadSheet';
@@ -186,7 +188,23 @@ export const BusinessPhotosScreen: React.FC = () => {
     salonDetails.photos[4] || null,
     salonDetails.photos[5] || null,
   ]);
+  const photosRef = useRef<(string | null)[]>(photos);
+  photosRef.current = photos;
+  const [slotStatuses, setSlotStatuses] = useState<PhotoSlotStatus[]>([
+    'idle',
+    'idle',
+    'idle',
+    'idle',
+    'idle',
+    'idle',
+  ]);
+  const [flaggedNotice, setFlaggedNotice] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(null);
+  const authEnsurePromiseRef = useRef<Promise<{ ok: boolean; error?: string; rawPhone: string }> | null>(null);
+  const registeredPhoneFlowRef = useRef<boolean>(false);
+  const registeredPhoneRef = useRef<string>('');
+  const slotUploadPromisesRef = useRef<Record<number, Promise<void>>>({});
 
   // Form fields
   const [operatingDays, setOperatingDays] = useState(salonDetails.operatingDays || '');
@@ -321,14 +339,206 @@ export const BusinessPhotosScreen: React.FC = () => {
   const [showOperatingDaysSheet, setShowOperatingDaysSheet] = useState(false);
   const [showAmenitiesSheet, setShowAmenitiesSheet] = useState(false);
 
+  // ── Auth & Resilient Upload Helpers (Instant Per-Slot AI Gatekeeper Scan) ──
+  const getRawPhone = useCallback(() => {
+    const draft = getPendingProviderAuthDraft();
+    return (
+      registeredPhoneRef.current ||
+      draft.phone ||
+      (ownerProfile.phone
+        ? `${ownerProfile.countryCode || '+234'}${ownerProfile.phone.replace(/^0/, '')}`
+        : '')
+    ).replace(/\s+/g, '');
+  }, [ownerProfile.phone, ownerProfile.countryCode]);
+
+  const ensureSignupAuthenticated = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+    rawPhone: string;
+  }> => {
+    if (authEnsurePromiseRef.current) {
+      return authEnsurePromiseRef.current;
+    }
+
+    const run = async (): Promise<{ ok: boolean; error?: string; rawPhone: string }> => {
+      const draft = getPendingProviderAuthDraft();
+      const rawPhone = getRawPhone();
+
+      if (draft.password && rawPhone) {
+        const regRes = await trendApi.auth.register({
+          role: 'business',
+          name: ownerProfile.fullName || businessName || 'Business Owner',
+          phone: rawPhone,
+          email: (ownerProfile as any).email || undefined,
+          password: draft.password,
+        });
+
+        if (!regRes.ok) {
+          const isDup =
+            regRes.status === 409 ||
+            String(regRes.error || '').toLowerCase().includes('already exists');
+          return {
+            ok: false,
+            error: isDup
+              ? 'Account already exists, please login'
+              : regRes.error || 'Could not create business account. Please try again.',
+            rawPhone,
+          };
+        }
+
+        registeredPhoneFlowRef.current = true;
+        registeredPhoneRef.current = rawPhone;
+        clearPendingProviderAuthDraft();
+        return { ok: true, rawPhone };
+      }
+
+      const existingToken = await getAuthToken('business');
+      if (existingToken) {
+        return { ok: true, rawPhone };
+      }
+
+      return { ok: false, rawPhone };
+    };
+
+    const promise = run().finally(() => {
+      authEnsurePromiseRef.current = null;
+    });
+    authEnsurePromiseRef.current = promise;
+    return promise;
+  }, [getRawPhone, ownerProfile, businessName]);
+
+  const uploadMediaWithRetry = useCallback(
+    async (
+      uri: string,
+      filename: string,
+      context: 'salon_photo' | 'avatar' = 'salon_photo'
+    ) => {
+      let up = await trendApi.uploads.uploadMedia(
+        uri,
+        filename,
+        'image/jpeg',
+        'business',
+        context,
+        { suppressNotice: true }
+      );
+      if (!up.ok && up.status === 0) {
+        await new Promise((r) => setTimeout(r, 700));
+        up = await trendApi.uploads.uploadMedia(
+          uri,
+          filename,
+          'image/jpeg',
+          'business',
+          context,
+          { suppressNotice: true }
+        );
+      }
+      return up;
+    },
+    []
+  );
+
+  const uploadAndScanSlot = useCallback(
+    (slotIdx: number, localUri: string) => {
+      setSlotStatuses((prev) => {
+        const next = [...prev];
+        next[slotIdx] = 'scanning';
+        return next;
+      });
+
+      const task = (async () => {
+        try {
+          const auth = await ensureSignupAuthenticated();
+          if (!auth.ok) {
+            if (auth.error) {
+              setErrors((prev) => ({ ...prev, photos: auth.error }));
+            }
+            setSlotStatuses((prev) => {
+              const next = [...prev];
+              next[slotIdx] = 'idle';
+              return next;
+            });
+            return;
+          }
+
+          const up = await uploadMediaWithRetry(localUri, `salon_${slotIdx + 1}.jpg`, 'salon_photo');
+          // Ignore stale result if the user removed or replaced this slot while uploading
+          if (photosRef.current[slotIdx] !== localUri) {
+            return;
+          }
+
+          const remoteUrl = up.data?.url || up.data?.secure_url;
+          if (up.ok && remoteUrl) {
+            const isFlagged = Boolean(
+              up.data?.flagged || up.data?.moderation_status === 'pending_review'
+            );
+            setPhotos((prev) => {
+              if (prev[slotIdx] !== localUri) return prev;
+              const next = [...prev];
+              next[slotIdx] = remoteUrl;
+              photosRef.current = next;
+              setSalonDetails({ photos: next.filter(Boolean) as string[] });
+              return next;
+            });
+            setSlotStatuses((prev) => {
+              const next = [...prev];
+              next[slotIdx] = isFlagged ? 'flagged' : 'approved';
+              return next;
+            });
+            if (isFlagged) {
+              triggerLightHaptic();
+              setFlaggedNotice(
+                up.data?.notice ||
+                  'One image has been flagged because it looks AI-generated. Our moderation team will inspect it in less than a minute — you can continue uploading your other photos.'
+              );
+            }
+          } else {
+            setSlotStatuses((prev) => {
+              const next = [...prev];
+              next[slotIdx] = 'idle';
+              return next;
+            });
+          }
+        } catch {
+          setSlotStatuses((prev) => {
+            const next = [...prev];
+            next[slotIdx] = 'idle';
+            return next;
+          });
+        } finally {
+          delete slotUploadPromisesRef.current[slotIdx];
+        }
+      })();
+
+      slotUploadPromisesRef.current[slotIdx] = task;
+    },
+    [ensureSignupAuthenticated, uploadMediaWithRetry, setSalonDetails]
+  );
+
   // ── Photo Selection Handlers ──
   const handleSlotPress = (index: number) => {
     setActiveSlotIndex(index);
     setShowPhotoUploadSheet(true);
   };
 
+  const applyPickedPhoto = (slotIdx: number, selectedUri: string) => {
+    const updated = [...photosRef.current];
+    updated[slotIdx] = selectedUri;
+    photosRef.current = updated;
+    setPhotos(updated);
+
+    const nonNullPhotos = updated.filter(Boolean) as string[];
+    setSalonDetails({ photos: nonNullPhotos });
+    if (nonNullPhotos.length >= MIN_SALON_PHOTOS) {
+      setErrors((prev) => ({ ...prev, photos: undefined }));
+    }
+
+    // Immediately upload & run AI authenticity check for this slot (non-blocking)
+    uploadAndScanSlot(slotIdx, selectedUri);
+  };
+
   const handleChoosePhotos = async () => {
     if (activeSlotIndex === null) return;
+    const targetSlot = activeSlotIndex;
     try {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permissionResult.granted) {
@@ -342,17 +552,7 @@ export const BusinessPhotosScreen: React.FC = () => {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const selectedUri = result.assets[0].uri;
-        const updated = [...photos];
-        updated[activeSlotIndex] = selectedUri;
-        setPhotos(updated);
-
-        // Update context
-        const nonNullPhotos = updated.filter(Boolean) as string[];
-        setSalonDetails({ photos: nonNullPhotos });
-        if (nonNullPhotos.length >= MIN_SALON_PHOTOS) {
-          setErrors((prev) => ({ ...prev, photos: undefined }));
-        }
+        applyPickedPhoto(targetSlot, result.assets[0].uri);
       }
     } catch (e) {
       // Handled safely
@@ -363,6 +563,7 @@ export const BusinessPhotosScreen: React.FC = () => {
 
   const handleOpenCamera = async () => {
     if (activeSlotIndex === null) return;
+    const targetSlot = activeSlotIndex;
     try {
       const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissionResult.granted) {
@@ -376,17 +577,7 @@ export const BusinessPhotosScreen: React.FC = () => {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const selectedUri = result.assets[0].uri;
-        const updated = [...photos];
-        updated[activeSlotIndex] = selectedUri;
-        setPhotos(updated);
-
-        // Update context
-        const nonNullPhotos = updated.filter(Boolean) as string[];
-        setSalonDetails({ photos: nonNullPhotos });
-        if (nonNullPhotos.length >= MIN_SALON_PHOTOS) {
-          setErrors((prev) => ({ ...prev, photos: undefined }));
-        }
+        applyPickedPhoto(targetSlot, result.assets[0].uri);
       }
     } catch (e) {
       // Handled safely
@@ -400,9 +591,18 @@ export const BusinessPhotosScreen: React.FC = () => {
   };
 
   const handleRemovePhoto = (index: number) => {
-    const updated = [...photos];
+    const updated = [...photosRef.current];
     updated[index] = null;
+    photosRef.current = updated;
     setPhotos(updated);
+    setSlotStatuses((prev) => {
+      const next = [...prev];
+      next[index] = 'idle';
+      if (!next.includes('flagged')) {
+        setFlaggedNotice(null);
+      }
+      return next;
+    });
     const nonNullPhotos = updated.filter(Boolean) as string[];
     setSalonDetails({ photos: nonNullPhotos });
   };
@@ -427,10 +627,12 @@ export const BusinessPhotosScreen: React.FC = () => {
 
   // ── Submit / Next Handler ──
   const handleNextPress = async () => {
-    const newErrors: typeof errors = {};
-    const filledPhotos = photos.filter(Boolean) as string[];
+    if (isSubmitting) return;
 
-    if (filledPhotos.length < MIN_SALON_PHOTOS) {
+    const newErrors: typeof errors = {};
+    const initialFilled = photosRef.current.filter(Boolean) as string[];
+
+    if (initialFilled.length < MIN_SALON_PHOTOS) {
       newErrors.photos = `Please upload at least ${MIN_SALON_PHOTOS} photos of your salon (interior and exterior) to proceed`;
     }
 
@@ -453,78 +655,63 @@ export const BusinessPhotosScreen: React.FC = () => {
       return;
     }
 
-    const finalDays = operatingDays || 'Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday';
-    const finalOpen = formatTimeSegment(openingTime, '0:00 am');
-    const finalClose = formatTimeSegment(closingTime, '0:00 pm');
-    const finalHours = `${finalOpen} - ${finalClose}`;
-
-    setErrors({});
-    setSalonDetails({
-      photos: filledPhotos,
-      operatingDays: finalDays,
-      operatingHours: finalHours,
-      openingTime,
-      closingTime,
-      amenities,
-    });
-
-    // Hydrate business store with onboarding data (matching the customer salon profile flow)
-    businessStore.updateProfile({
-      name: businessName || 'Luminous Lux',
-      address: location.address || 'Street 11, off okiki road abuja.',
-      photos: filledPhotos,
-      photosCount: filledPhotos.length > 0 ? filledPhotos.length : 24,
-      operatingDays: finalDays,
-      operatingHours: finalHours,
-      gender: location.gender || 'Unisex',
-    });
-
-    // Register business owner account & salon profile with live Trend backend
+    setIsSubmitting(true);
     let isGoogleAuthFlow = false;
+
     try {
-      const draft = getPendingProviderAuthDraft();
-      const rawPhone = (
-        draft.phone ||
-        (ownerProfile.phone ? `${ownerProfile.countryCode || '+234'}${ownerProfile.phone.replace(/^0/, '')}` : '')
-      ).replace(/\s+/g, '');
-
-      let isAuthenticated = false;
-      if (draft.password && rawPhone) {
-        const regRes = await trendApi.auth.register({
-          role: 'business',
-          name: ownerProfile.fullName || businessName || 'Business Owner',
-          phone: rawPhone,
-          email: (ownerProfile as any).email || undefined,
-          password: draft.password,
-        });
-
-        if (!regRes.ok) {
-          const isDup =
-            regRes.status === 409 ||
-            String(regRes.error || '').toLowerCase().includes('already exists');
-          setErrors((prev) => ({
-            ...prev,
-            photos: isDup
-              ? 'Account already exists, please login'
-              : regRes.error || 'Could not create business account. Please try again.',
-          }));
-          return;
-        }
-        clearPendingProviderAuthDraft();
-        isAuthenticated = true;
-      } else {
-        const existingToken = await getAuthToken('business');
-        if (existingToken) {
-          isAuthenticated = true;
-          isGoogleAuthFlow = true;
-        }
+      // Wait for any in-flight per-slot photo scans/uploads to finish cleanly
+      const pendingUploads = Object.values(slotUploadPromisesRef.current);
+      if (pendingUploads.length > 0) {
+        await Promise.allSettled(pendingUploads);
       }
 
-      if (isAuthenticated) {
+      const filledPhotos = photosRef.current.filter(Boolean) as string[];
+      const finalDays =
+        operatingDays || 'Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday';
+      const finalOpen = formatTimeSegment(openingTime, '0:00 am');
+      const finalClose = formatTimeSegment(closingTime, '0:00 pm');
+      const finalHours = `${finalOpen} - ${finalClose}`;
+
+      setErrors({});
+      setSalonDetails({
+        photos: filledPhotos,
+        operatingDays: finalDays,
+        operatingHours: finalHours,
+        openingTime,
+        closingTime,
+        amenities,
+      });
+
+      // Hydrate business store with onboarding data (matching the customer salon profile flow)
+      businessStore.updateProfile({
+        name: businessName || 'Luminous Lux',
+        address: location.address || 'Street 11, off okiki road abuja.',
+        photos: filledPhotos,
+        photosCount: filledPhotos.length > 0 ? filledPhotos.length : 24,
+        operatingDays: finalDays,
+        operatingHours: finalHours,
+        gender: location.gender || 'Unisex',
+      });
+
+      // Register business owner account & salon profile with live Trend backend
+      const hasDraftBeforeAuth = Boolean(getPendingProviderAuthDraft().password);
+      const auth = await ensureSignupAuthenticated();
+      if (!auth.ok && auth.error) {
+        setErrors((prev) => ({ ...prev, photos: auth.error }));
+        return;
+      }
+
+      isGoogleAuthFlow =
+        auth.ok && !registeredPhoneFlowRef.current && !hasDraftBeforeAuth;
+      const rawPhone = auth.rawPhone;
+
+      if (auth.ok) {
         if (ownerProfile.photoUri) {
-          const avatarUp = await trendApi.uploads
-            .uploadMedia(ownerProfile.photoUri, 'owner_avatar.jpg', 'image/jpeg', 'business', 'avatar')
-            .catch(() => null);
+          const avatarUp = await uploadMediaWithRetry(
+            ownerProfile.photoUri,
+            'owner_avatar.jpg',
+            'avatar'
+          ).catch(() => null);
           const avatarUrl = avatarUp?.data?.url || avatarUp?.data?.secure_url;
           await trendApi.profile
             .update(
@@ -562,20 +749,20 @@ export const BusinessPhotosScreen: React.FC = () => {
           if (key) hours[key] = [open24, close24];
         });
 
+        // Any photo already uploaded to Cloudinary skips re-uploading; retry any still-local photo
         const uploadedSalonPhotos: string[] = [];
         for (let i = 0; i < filledPhotos.length; i++) {
-          const up = await trendApi.uploads.uploadMedia(
-            filledPhotos[i],
-            `salon_${i + 1}.jpg`,
-            'image/jpeg',
-            'business',
-            'salon_photo'
-          );
-          const url = up.data?.url || up.data?.secure_url;
-          if (up.ok && url) uploadedSalonPhotos.push(url);
+          const uri = filledPhotos[i];
+          if (/^https?:\/\//i.test(uri)) {
+            uploadedSalonPhotos.push(uri);
+          } else {
+            const up = await uploadMediaWithRetry(uri, `salon_${i + 1}.jpg`, 'salon_photo');
+            const url = up.data?.url || up.data?.secure_url;
+            if (up.ok && url) uploadedSalonPhotos.push(url);
+          }
         }
 
-        await trendApi.business.register({
+        const bizPayload = {
           name: businessName || 'Luminous Lux',
           category: 'Beauty & Grooming',
           description: amenities || '',
@@ -586,21 +773,33 @@ export const BusinessPhotosScreen: React.FC = () => {
           amenities: amenities || '',
           gender: location.gender || 'Unisex',
           hours,
-        });
+        };
+        let bizRes = await trendApi.business.register(bizPayload);
+        if (!bizRes.ok && bizRes.status === 0) {
+          await new Promise((r) => setTimeout(r, 700));
+          bizRes = await trendApi.business.register(bizPayload);
+        }
       }
 
       if (!isGoogleAuthFlow && rawPhone) {
         trendApi.auth.otpSend({ target: rawPhone }).catch(() => {});
       }
+
+      // Google users already have a verified Google email; phone signups verify via OTP
+      if (isGoogleAuthFlow) {
+        safeRouter.replace('/congratulations' as any);
+      } else {
+        safeRouter.push('/business-otp' as any);
+      }
     } catch {
       // Keep onboarding navigable if offline
-    }
-
-    // Google users already have a verified Google email; phone signups verify via OTP
-    if (isGoogleAuthFlow) {
-      safeRouter.replace('/congratulations' as any);
-    } else {
-      safeRouter.push('/business-otp' as any);
+      if (isGoogleAuthFlow) {
+        safeRouter.replace('/congratulations' as any);
+      } else {
+        safeRouter.push('/business-otp' as any);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -707,6 +906,7 @@ export const BusinessPhotosScreen: React.FC = () => {
           {/* ── Photo Slots Grid (top: 301px, 358px x 224px, 103.33px cells, colGap: 24px, rowGap: 16.67px) ── */}
           <ImageUploadGrid
             images={photos}
+            slotStatuses={slotStatuses}
             maxImages={6}
             columns={3}
             columnGap={24}
@@ -723,8 +923,26 @@ export const BusinessPhotosScreen: React.FC = () => {
             }}
             onRemoveImage={(slotIdx) => handleRemovePhoto(slotIdx)}
             accessibilityLabelPrefix="Salon photo"
-            style={{ marginBottom: errors.photos ? 8 : 41 }}
+            style={{ marginBottom: errors.photos || flaggedNotice ? 14 : 41 }}
           />
+          {flaggedNotice ? (
+            <View style={styles.aiFlagBanner} accessibilityRole="alert">
+              <View style={styles.warningHeader}>
+                <View style={styles.warningTitleRow}>
+                  <AlertTriangleIcon size={18} color="#B45309" />
+                  <Text style={styles.aiFlagTitle}>Photo Flagged for Quick Review</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setFlaggedNotice(null)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Dismiss notice"
+                >
+                  <Text style={styles.aiFlagDismiss}>Dismiss</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.aiFlagBody}>{flaggedNotice}</Text>
+            </View>
+          ) : null}
           {errors.photos && (
             <Text style={[styles.errorText, { marginBottom: 32 }]}>
               {errors.photos}
@@ -862,7 +1080,8 @@ export const BusinessPhotosScreen: React.FC = () => {
 
           {/* ── Next Button (358px x 48px, radius 24px) ── */}
           <TouchableOpacity
-            activeOpacity={isFormValid ? 0.85 : 0.6}
+            activeOpacity={isFormValid && !isSubmitting ? 0.85 : 0.6}
+            disabled={isSubmitting}
             style={[
               styles.nextButton,
               isFormValid ? styles.nextButtonActive : styles.nextButtonInactive,
@@ -870,14 +1089,23 @@ export const BusinessPhotosScreen: React.FC = () => {
             onPress={handleNextPress}
             accessibilityLabel="Next"
           >
-            <Text
-              style={[
-                styles.nextButtonText,
-                isFormValid ? styles.nextButtonTextActive : styles.nextButtonTextInactive,
-              ]}
-            >
-              Next
-            </Text>
+            {isSubmitting ? (
+              <View style={styles.nextButtonLoadingRow}>
+                <ActivityIndicator size="small" color="#FFFFFF" />
+                <Text style={[styles.nextButtonText, styles.nextButtonTextActive]}>
+                  Saving...
+                </Text>
+              </View>
+            ) : (
+              <Text
+                style={[
+                  styles.nextButtonText,
+                  isFormValid ? styles.nextButtonTextActive : styles.nextButtonTextInactive,
+                ]}
+              >
+                Next
+              </Text>
+            )}
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -1045,6 +1273,43 @@ const styles = StyleSheet.create({
   },
   warningBodyError: {
     color: '#7F1D1D',
+  },
+  aiFlagBanner: {
+    width: '100%',
+    maxWidth: 358,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    padding: 14,
+    marginBottom: 28,
+  },
+  aiFlagTitle: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_600SemiBold',
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#92400E',
+    includeFontPadding: false,
+  },
+  aiFlagDismiss: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#B45309',
+    includeFontPadding: false,
+  },
+  aiFlagBody: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_400Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#78350F',
+    includeFontPadding: false,
+  },
+  nextButtonLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
 
 

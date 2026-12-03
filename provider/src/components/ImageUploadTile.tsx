@@ -1,13 +1,18 @@
 import React from 'react';
 import {
   View,
+  Text,
   TouchableOpacity,
   Image,
   StyleSheet,
   ViewStyle,
+  ActivityIndicator,
+  Platform,
 } from 'react-native';
 import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { triggerLightHaptic } from '../utils/haptics';
+
+export type PhotoSlotStatus = 'idle' | 'scanning' | 'flagged' | 'approved';
 
 export function Camera01Icon({
   size = 24,
@@ -64,6 +69,7 @@ export interface ImageUploadTileProps {
   accessibilityLabel?: string;
   style?: ViewStyle;
   testID?: string;
+  status?: PhotoSlotStatus;
 }
 
 /**
@@ -89,6 +95,7 @@ export const ImageUploadTile: React.FC<ImageUploadTileProps> = ({
   accessibilityLabel,
   style,
   testID,
+  status = 'idle',
 }) => {
   const isFilled = !!imageUri;
   const strokeColor = isError ? 'rgba(204, 41, 41, 0.9)' : 'rgba(192, 192, 204, 0.96)';
@@ -99,6 +106,7 @@ export const ImageUploadTile: React.FC<ImageUploadTileProps> = ({
         style={[
           styles.tileContainer,
           { width, height, borderRadius },
+          status === 'flagged' && styles.tileFlaggedBorder,
           style,
         ]}
         testID={testID}
@@ -116,6 +124,23 @@ export const ImageUploadTile: React.FC<ImageUploadTileProps> = ({
             resizeMode="cover"
           />
         </TouchableOpacity>
+
+        {status === 'scanning' && (
+          <View style={styles.statusOverlayPill} pointerEvents="none">
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text style={styles.statusOverlayText} numberOfLines={1}>
+              Checking
+            </Text>
+          </View>
+        )}
+
+        {status === 'flagged' && (
+          <View style={styles.flaggedOverlayPill} pointerEvents="none">
+            <Text style={styles.flaggedOverlayText} numberOfLines={1}>
+              In Review
+            </Text>
+          </View>
+        )}
 
         {showRemoveBadge && onRemove && (
           <TouchableOpacity
@@ -204,5 +229,51 @@ const styles = StyleSheet.create({
     top: 4,
     right: 4,
     zIndex: 10,
+  },
+  tileFlaggedBorder: {
+    borderWidth: 2,
+    borderColor: '#F59E0B',
+  },
+  statusOverlayPill: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0, 8, 20, 0.72)',
+    borderRadius: 10,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    zIndex: 8,
+  },
+  statusOverlayText: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium',
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#FFFFFF',
+    includeFontPadding: false,
+  },
+  flaggedOverlayPill: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(180, 83, 9, 0.92)',
+    borderRadius: 10,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    zIndex: 8,
+  },
+  flaggedOverlayText: {
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_600SemiBold',
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    includeFontPadding: false,
   },
 });
