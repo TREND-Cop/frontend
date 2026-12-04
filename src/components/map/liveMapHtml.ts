@@ -14,13 +14,14 @@ export function buildLiveMapHtml(channel: string): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<link rel="preconnect" href="https://a.basemaps.cartocdn.com" />
+<link rel="preconnect" href="https://tile.openstreetmap.org" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" />
 <style>
   html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F2EFE9; }
   body { font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
   .leaflet-container { background: #F2EFE9; font-family: inherit; }
+  .leaflet-tile-pane { filter: saturate(0.82) contrast(0.96) brightness(1.03); }
   .leaflet-control-attribution { font-size: 9px; line-height: 12px; background: rgba(255,255,255,0.75) !important; border-radius: 6px 0 0 0; }
   .tp { background: transparent; border: 0; }
   .pin { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; cursor: pointer; white-space: nowrap; }
@@ -59,9 +60,9 @@ export function buildLiveMapHtml(channel: string): string {
   var DEFAULT_CENTER = [9.0765, 7.3986]; // Abuja
   var map = L.map('map', { zoomControl: false, attributionControl: true, zoomSnap: 0.25, tap: true }).setView(DEFAULT_CENTER, 12);
   map.attributionControl.setPrefix(false);
-  var tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 20, crossOrigin: true,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+  var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, crossOrigin: true,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
   }).addTo(map);
   var tileOk = false, tileErrors = 0;
   tiles.on('tileload', function () { tileOk = true; });
