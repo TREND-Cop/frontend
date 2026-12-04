@@ -100,9 +100,13 @@ const TAB_BAR_ROUTE_PREFIXES = [
   '/partner/staff-profile',
 ];
 
+// Exact landing/welcome routes with bottom primary CTAs ("Get started" / "Sign Up")
+const SUPPRESSED_EXACT_ROUTES = new Set(['/', '/onboarding', '/role-selection', '/partner']);
+
 function isSuppressedRoute(pathname: string): boolean {
-  const lower = (pathname || '/').toLowerCase();
-  return SUPPRESSED_ROUTE_FRAGMENTS.some((frag) => lower.includes(frag));
+  const normalized = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  if (SUPPRESSED_EXACT_ROUTES.has(normalized)) return true;
+  return SUPPRESSED_ROUTE_FRAGMENTS.some((frag) => normalized.includes(frag));
 }
 
 function hasBottomTabBar(pathname: string): boolean {
