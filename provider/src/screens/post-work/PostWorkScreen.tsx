@@ -21,6 +21,10 @@ import { useWorkPhotos, WorkPhoto } from '../../context/WorkPhotosContext';
 import { useStaffWorkPhotos } from '../../context/StaffWorkPhotosContext';
 import { ProviderPhotoUploadSheet } from '../../components/ProviderPhotoUploadSheet';
 import { DeletePostDialog } from '../../components/DeletePostDialog';
+import {
+  AiFlaggedNoticeBanner,
+  DEFAULT_AI_FLAGGED_NOTICE,
+} from '../../components/AiFlaggedNoticeBanner';
 import { NativeDockSpacer } from '../../components/NativeDockSpacer';
 import { triggerLightHaptic } from '../../utils/haptics';
 
@@ -135,6 +139,12 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showUploadSheet, setShowUploadSheet] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [dismissedFlagBanner, setDismissedFlagBanner] = useState(false);
+
+  const flaggedCount = photos.filter((p: any) => Boolean(p.isFlagged)).length;
+  const firstFlaggedNotice =
+    (photos.find((p: any) => Boolean(p.isFlagged && p.flaggedNotice)) as any)?.flaggedNotice ||
+    DEFAULT_AI_FLAGGED_NOTICE;
 
   // Responsive 2-column calculation matching formula: (window width - side padding * 2 - gap) / 2
   const SIDE_PADDING = 16;
@@ -326,7 +336,11 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={handleHeaderRightAction}
-          style={styles.headerRightButton}
+          disabled={!isSelectMode && photos.length === 0}
+          style={[
+            styles.headerRightButton,
+            !isSelectMode && photos.length === 0 ? { opacity: 0.35 } : null,
+          ]}
           accessibilityLabel={
             !isSelectMode
               ? 'Select photos to delete'
@@ -355,11 +369,26 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Intro text: visible in view mode, hidden in select mode */}
+        {/* Intro text + subtle photo count: visible in view mode, hidden in select mode */}
         {!isSelectMode && (
-          <Text style={styles.introText}>
-            Any uploaded image on this section would be seen by clients on Trend.
-          </Text>
+          <View style={styles.introBlock}>
+            <Text style={styles.introText}>
+              Any uploaded image on this section will be seen by clients on TREND.
+            </Text>
+            {photos.length > 0 ? (
+              <Text style={styles.photoCountText}>
+                {photos.length} {photos.length === 1 ? 'photo' : 'photos'} posted
+                {flaggedCount > 0 ? ` · ${flaggedCount} in review` : ''}
+              </Text>
+            ) : null}
+            {flaggedCount > 0 && !dismissedFlagBanner ? (
+              <AiFlaggedNoticeBanner
+                message={firstFlaggedNotice}
+                onDismiss={() => setDismissedFlagBanner(true)}
+                style={{ marginTop: 10 }}
+              />
+            ) : null}
+          </View>
         )}
 
         {/* 2-Column Grid */}
@@ -416,12 +445,16 @@ export const PostWorkScreen: React.FC<PostWorkScreenProps> = ({ isStaff = false 
                   resizeMode="cover"
                 />
 
-                {/* View mode: Green "New" badge on top-right if isNew */}
-                {!isSelectMode && item.isNew && (
+                {/* View mode: Amber "In Review" badge if AI-flagged, else Green "New" badge */}
+                {!isSelectMode && (item as any).isFlagged ? (
+                  <View style={styles.inReviewBadge}>
+                    <Text style={styles.inReviewBadgeText}>In Review</Text>
+                  </View>
+                ) : !isSelectMode && item.isNew ? (
                   <View style={styles.newBadge}>
                     <Text style={styles.newBadgeText}>New</Text>
                   </View>
-                )}
+                ) : null}
 
                 {/* Select mode: Select circle on top-left */}
                 {isSelectMode && (
@@ -529,6 +562,9 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 24,
   },
+  introBlock: {
+    marginBottom: 20,
+  },
   introText: {
     fontFamily: FONT_REGULAR,
     fontWeight: '400',
@@ -536,7 +572,15 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     letterSpacing: 0.4,
     color: 'rgba(96, 96, 102, 0.96)',
-    marginBottom: 20,
+    includeFontPadding: false,
+  },
+  photoCountText: {
+    fontFamily: FONT_MEDIUM,
+    fontWeight: '500',
+    fontSize: 12,
+    lineHeight: 16,
+    color: 'rgba(96, 96, 102, 0.85)',
+    marginTop: 6,
     includeFontPadding: false,
   },
   gridContainer: {
@@ -608,6 +652,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: '#0C790C',
+    includeFontPadding: false,
+  },
+  inReviewBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 8,
+    height: 24,
+    backgroundColor: 'rgba(180, 83, 9, 0.92)',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inReviewBadgeText: {
+    fontFamily: FONT_MEDIUM,
+    fontWeight: '600',
+    fontSize: 11,
+    lineHeight: 16,
+    color: '#FFFFFF',
     includeFontPadding: false,
   },
   selectBadgePosition: {

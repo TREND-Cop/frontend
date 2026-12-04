@@ -85,6 +85,7 @@ import { MessagesProvider } from '../context/MessagesContext';
 import { StaffLoginProvider } from '../context/StaffLoginContext';
 import { StaffAppointmentsProvider } from '../context/StaffAppointmentsContext';
 import { ExitAppDialog } from '../components/ExitAppDialog';
+import { GlobalAiFlaggedPhotoDialog } from '../components/AiFlaggedPhotoDialog';
 
 export default function RootLayout() {
   const pathname = usePathname();
@@ -135,6 +136,7 @@ export default function RootLayout() {
                               <Stack.Screen name="index" />
                             </Stack>
                             <ExitAppDialog />
+                            <GlobalAiFlaggedPhotoDialog />
                           </GlobalSafeAreaInsetsAdapter>
                         </SafeAreaProvider>
                         </ReviewsProvider>

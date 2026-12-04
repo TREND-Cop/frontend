@@ -78,14 +78,38 @@ export const StaffWorkPhotosProvider: React.FC<{ children: React.ReactNode }> = 
   const uploadStaffWorkPhoto = useCallback(async (uri: string): Promise<StaffWorkPhoto> => {
     let finalUri = uri;
     let finalId = `staff-work-photo-${Date.now()}`;
+    let isFlagged = false;
+    let flaggedNotice: string | undefined;
 
     try {
       const token = await getAuthToken('staff');
       if (token) {
-        const up = await trendApi.uploads.uploadMedia(uri, 'staff_work.jpg', 'image/jpeg', 'staff', 'portfolio_photo');
+        let up = await trendApi.uploads.uploadMedia(
+          uri,
+          'staff_work.jpg',
+          'image/jpeg',
+          'staff',
+          'portfolio_photo',
+          { suppressNotice: true }
+        );
+        if (!up.ok && up.status === 0) {
+          await new Promise((r) => setTimeout(r, 700));
+          up = await trendApi.uploads.uploadMedia(
+            uri,
+            'staff_work.jpg',
+            'image/jpeg',
+            'staff',
+            'portfolio_photo',
+            { suppressNotice: true }
+          );
+        }
         const uploadedUrl = up.data?.url || up.data?.secure_url;
         if (up.ok && uploadedUrl) {
           finalUri = uploadedUrl;
+          isFlagged = Boolean(
+            up.data?.flagged || up.data?.moderation_status === 'pending_review'
+          );
+          flaggedNotice = isFlagged ? up.data?.notice : undefined;
           const addRes = await trendApi.staff.addPortfolio(uploadedUrl);
           const createdId = addRes.data?.id || addRes.data?.portfolio?.id;
           if (addRes.ok && createdId) {
@@ -102,7 +126,9 @@ export const StaffWorkPhotosProvider: React.FC<{ children: React.ReactNode }> = 
     const newPhoto: StaffWorkPhoto = {
       id: finalId,
       uri: finalUri,
-      isNew: true,
+      isNew: !isFlagged,
+      isFlagged,
+      flaggedNotice,
       approvalStatus: DEV_STAFF_UPLOAD_STATUS,
       createdAt: new Date().toISOString(),
     };

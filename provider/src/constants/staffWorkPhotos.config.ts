@@ -8,6 +8,8 @@ export interface StaffWorkPhoto {
   id: string;
   uri: any;
   isNew?: boolean;
+  isFlagged?: boolean;
+  flaggedNotice?: string;
   approvalStatus: StaffPhotoApprovalStatus;
   createdAt: string;
 }

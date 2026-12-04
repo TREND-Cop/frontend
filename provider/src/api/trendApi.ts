@@ -1,5 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import {
+  showGlobalAiFlaggedDialog,
+  DEFAULT_AI_FLAGGED_DIALOG_BODY,
+} from '../components/AiFlaggedPhotoDialog';
 
 let lastFlaggedNoticeAt = 0;
 
@@ -480,14 +484,8 @@ export const trendApi = {
         Date.now() - lastFlaggedNoticeAt > 5000
       ) {
         lastFlaggedNoticeAt = Date.now();
-        const msg =
-          res.data?.notice ||
-          'One image has been flagged because it looks AI-generated. Our moderation team will inspect it in less than a minute — you can continue uploading your other photos.';
-        if (Platform.OS !== 'web') {
-          Alert.alert('Photo Flagged for Quick Review', msg);
-        } else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-          window.alert(msg);
-        }
+        const msg = res.data?.notice || DEFAULT_AI_FLAGGED_DIALOG_BODY;
+        showGlobalAiFlaggedDialog(msg);
       }
       return res;
     },

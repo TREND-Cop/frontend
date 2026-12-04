@@ -8,6 +8,8 @@ export interface WorkPhoto {
   id: string;
   uri: any; // string URI from picker / Cloudinary URL or require() asset source
   isNew?: boolean;
+  isFlagged?: boolean;
+  flaggedNotice?: string;
 }
 
 // Sample haircut asset matching Figma frames S1-S3
@@ -73,12 +75,22 @@ export const WorkPhotosProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }));
 
       setPhotos((prev) => {
+        const flaggedByUrl = new Map<string, { isFlagged?: boolean; flaggedNotice?: string }>();
+        prev.forEach((p) => {
+          if (typeof p.uri === 'string' && p.isFlagged) {
+            flaggedByUrl.set(p.uri, { isFlagged: true, flaggedNotice: p.flaggedNotice });
+          }
+        });
+        const remoteWithFlags = remoteMapped.map((m) => {
+          const fl = flaggedByUrl.get(m.uri);
+          return fl ? { ...m, ...fl } : m;
+        });
         const remoteUrlSet = new Set(rawPhotos);
         // Preserve any unsynced local-only photos (e.g. uploaded while offline)
         const unsyncedLocal = prev.filter(
           (p) => typeof p.uri === 'string' && !isRemoteUrl(p.uri) && !remoteUrlSet.has(p.uri)
         );
-        const merged = [...unsyncedLocal, ...remoteMapped];
+        const merged = [...unsyncedLocal, ...remoteWithFlags];
         syncBusinessStore(merged);
         return merged;
       });
@@ -112,20 +124,38 @@ export const WorkPhotosProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const uploadWorkPhoto = useCallback(
     async (uri: string): Promise<WorkPhoto> => {
       let finalUri = uri;
+      let isFlagged = false;
+      let flaggedNotice: string | undefined;
 
       try {
         const token = await getAuthToken('business');
         if (token) {
-          const up = await trendApi.uploads.uploadMedia(
+          let up = await trendApi.uploads.uploadMedia(
             uri,
             `work_${Date.now()}.jpg`,
             'image/jpeg',
             'business',
-            'portfolio_photo'
+            'portfolio_photo',
+            { suppressNotice: true }
           );
+          if (!up.ok && up.status === 0) {
+            await new Promise((r) => setTimeout(r, 700));
+            up = await trendApi.uploads.uploadMedia(
+              uri,
+              `work_${Date.now()}.jpg`,
+              'image/jpeg',
+              'business',
+              'portfolio_photo',
+              { suppressNotice: true }
+            );
+          }
           const uploadedUrl = up.data?.url || up.data?.secure_url;
           if (up.ok && uploadedUrl) {
             finalUri = uploadedUrl;
+            isFlagged = Boolean(
+              up.data?.flagged || up.data?.moderation_status === 'pending_review'
+            );
+            flaggedNotice = isFlagged ? up.data?.notice : undefined;
 
             // Fetch latest remote photos to avoid overwriting photos uploaded from other sessions
             let existingRemote: string[] = photosRef.current
@@ -153,7 +183,9 @@ export const WorkPhotosProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const newPhoto: WorkPhoto = {
         id: `work-photo-${Date.now()}`,
         uri: finalUri,
-        isNew: true,
+        isNew: !isFlagged,
+        isFlagged,
+        flaggedNotice,
       };
 
       setPhotos((prev) => {

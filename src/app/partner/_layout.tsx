@@ -14,6 +14,7 @@ import { MessagesProvider } from '../../../provider/src/context/MessagesContext'
 import { StaffLoginProvider } from '../../../provider/src/context/StaffLoginContext';
 import { StaffAppointmentsProvider } from '../../../provider/src/context/StaffAppointmentsContext';
 import { ExitAppDialog } from '../../../provider/src/components/ExitAppDialog';
+import { GlobalAiFlaggedPhotoDialog } from '../../../provider/src/components/AiFlaggedPhotoDialog';
 
 // Configure all internal provider navigation calls to scope under `/partner`
 // while preserving `/role-selection` as the back exit route to the unified landing flow.
@@ -42,6 +43,7 @@ export default function PartnerRootLayout() {
                             }}
                           />
                           <ExitAppDialog />
+                          <GlobalAiFlaggedPhotoDialog />
                         </ReviewsProvider>
                       </MessagesProvider>
                     </StaffAppointmentsProvider>
