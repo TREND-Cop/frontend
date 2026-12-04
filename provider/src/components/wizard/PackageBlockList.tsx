@@ -12,6 +12,7 @@ import Svg, { Path, Circle } from 'react-native-svg';
 import { ServicePackageItem } from '../../context/ServiceDraftContext';
 import { DashedPhotoSlot } from './DashedPhotoSlot';
 import { ImageUploadGrid } from '../ImageUploadGrid';
+import { PhotoSlotStatus } from '../ImageUploadTile';
 import { triggerLightHaptic } from '../../utils/haptics';
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
@@ -132,6 +133,7 @@ export interface PackageBlockListProps {
   onFocusContents?: (pkgId: string, offsetInPackage?: number) => void;
   onFocusPrice?: (pkgId: string, offsetInPackage?: number) => void;
   errors?: Record<string, boolean>;
+  imageStatuses?: Record<string, PhotoSlotStatus>;
   testID?: string;
 }
 
@@ -158,6 +160,7 @@ export const PackageBlockList: React.FC<PackageBlockListProps> = ({
   onFocusContents,
   onFocusPrice,
   errors = {},
+  imageStatuses,
   testID,
 }) => {
   const contentsOffsets = useRef<Record<string, number>>({});
@@ -195,6 +198,7 @@ export const PackageBlockList: React.FC<PackageBlockListProps> = ({
           {/* 6 Image Slots (3x2 grid) */}
           <ImageUploadGrid
             images={pkg.images}
+            slotStatuses={pkg.images.map((u) => imageStatuses?.[u] || 'idle')}
             maxImages={6}
             columns={3}
             columnGap={24}

@@ -148,11 +148,13 @@ interface ServiceDraftContextType {
   commitStaffSelection: (ids: string[]) => void;
   addImage: (uri: string) => void;
   replaceImage: (index: number, uri: string) => void;
+  swapImageUri: (oldUri: string, newUri: string) => void;
   removeImage: (index: number) => void;
   addPackage: () => void;
   updatePackage: (id: string, updates: Partial<ServicePackageItem>) => void;
   addPackageImage: (packageId: string, uri: string) => void;
   replacePackageImage: (packageId: string, index: number, uri: string) => void;
+  swapPackageImageUri: (packageId: string, oldUri: string, newUri: string) => void;
   removePackageImage: (packageId: string, index: number) => void;
   toggleStaffId: (id: string) => void;
   setStaffIds: (ids: string[]) => void;
@@ -251,6 +253,20 @@ export const ServiceDraftProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
   }, []);
 
+  const swapImageUri = useCallback((oldUri: string, newUri: string) => {
+    if (!oldUri || !newUri || oldUri === newUri) return;
+    setDraft((prev) => {
+      const idx = prev.images.indexOf(oldUri);
+      if (idx === -1) return prev;
+      const nextImages = [...prev.images];
+      nextImages[idx] = newUri;
+      return {
+        ...prev,
+        images: nextImages,
+      };
+    });
+  }, []);
+
   const removeImage = useCallback((index: number) => {
     setDraft((prev) => ({
       ...prev,
@@ -308,6 +324,21 @@ export const ServiceDraftProvider: React.FC<{ children: React.ReactNode }> = ({ 
           return { ...pkg, images: nextImages };
         }
         return pkg;
+      }),
+    }));
+  }, []);
+
+  const swapPackageImageUri = useCallback((packageId: string, oldUri: string, newUri: string) => {
+    if (!oldUri || !newUri || oldUri === newUri) return;
+    setDraft((prev) => ({
+      ...prev,
+      packages: prev.packages.map((pkg) => {
+        if (pkg.id !== packageId) return pkg;
+        const idx = pkg.images.indexOf(oldUri);
+        if (idx === -1) return pkg;
+        const nextImages = [...pkg.images];
+        nextImages[idx] = newUri;
+        return { ...pkg, images: nextImages };
       }),
     }));
   }, []);
@@ -495,11 +526,13 @@ export const ServiceDraftProvider: React.FC<{ children: React.ReactNode }> = ({ 
       commitStaffSelection,
       addImage,
       replaceImage,
+      swapImageUri,
       removeImage,
       addPackage,
       updatePackage,
       addPackageImage,
       replacePackageImage,
+      swapPackageImageUri,
       removePackageImage,
       toggleStaffId,
       setStaffIds,
@@ -522,11 +555,13 @@ export const ServiceDraftProvider: React.FC<{ children: React.ReactNode }> = ({ 
       commitStaffSelection,
       addImage,
       replaceImage,
+      swapImageUri,
       removeImage,
       addPackage,
       updatePackage,
       addPackageImage,
       replacePackageImage,
+      swapPackageImageUri,
       removePackageImage,
       toggleStaffId,
       setStaffIds,

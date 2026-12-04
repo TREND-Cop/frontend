@@ -34,6 +34,11 @@ import { ServiceDurationSheet } from '../../../components/wizard/ServiceDuration
 import { ProviderPhotoUploadSheet } from '../../../components/ProviderPhotoUploadSheet';
 import { DashedPhotoSlot } from '../../../components/wizard/DashedPhotoSlot';
 import { ImageUploadGrid } from '../../../components/ImageUploadGrid';
+import { PhotoSlotStatus } from '../../../components/ImageUploadTile';
+import {
+  AiFlaggedNoticeBanner,
+  uploadAndScanProviderPhoto,
+} from '../../../components/AiFlaggedNoticeBanner';
 import { getServicePricing, formatNaira } from '../../../utils/servicePricing';
 
 const FONT_MEDIUM = Platform.OS === 'ios' ? 'SF Pro' : 'DMSans_500Medium';
@@ -419,19 +424,87 @@ export const EditServiceScreen: React.FC = () => {
     }));
   };
 
+  const [imageStatuses, setImageStatuses] = useState<Record<string, PhotoSlotStatus>>({});
+  const [serviceFlaggedNotice, setServiceFlaggedNotice] = useState<string | null>(null);
+  const [packageFlaggedNotice, setPackageFlaggedNotice] = useState<string | null>(null);
+
+  const scanPickedPhoto = useCallback(
+    (
+      localUri: string,
+      target: { type: 'service' } | { type: 'package'; packageId: string }
+    ) => {
+      if (!localUri || /^https?:\/\//i.test(localUri)) return;
+      setImageStatuses((prev) => ({ ...prev, [localUri]: 'scanning' }));
+      const filename =
+        target.type === 'package'
+          ? `package_${Date.now()}.jpg`
+          : `service_${Date.now()}.jpg`;
+
+      uploadAndScanProviderPhoto(localUri, filename, 'service_photo', 'business')
+        .then((res) => {
+          if (res.ok && res.url) {
+            const finalUrl = res.url;
+            setWorkingCopy((prev) => {
+              if (target.type === 'service') {
+                const idx = prev.images.indexOf(localUri);
+                if (idx === -1) return prev;
+                const nextImages = [...prev.images];
+                nextImages[idx] = finalUrl;
+                return { ...prev, images: nextImages };
+              }
+              return {
+                ...prev,
+                packages: prev.packages.map((pkg) => {
+                  if (pkg.id !== target.packageId) return pkg;
+                  const idx = pkg.images.indexOf(localUri);
+                  if (idx === -1) return pkg;
+                  const nextImages = [...pkg.images];
+                  nextImages[idx] = finalUrl;
+                  return { ...pkg, images: nextImages };
+                }),
+              };
+            });
+            setImageStatuses((prev) => {
+              const next = { ...prev };
+              delete next[localUri];
+              next[finalUrl] = res.flagged ? 'flagged' : 'approved';
+              return next;
+            });
+            if (res.flagged && res.notice) {
+              triggerLightHaptic();
+              if (target.type === 'service') {
+                setServiceFlaggedNotice(res.notice);
+              } else {
+                setPackageFlaggedNotice(res.notice);
+              }
+            }
+          } else {
+            setImageStatuses((prev) => ({ ...prev, [localUri]: 'idle' }));
+          }
+        })
+        .catch(() => {
+          setImageStatuses((prev) => ({ ...prev, [localUri]: 'idle' }));
+        });
+    },
+    []
+  );
+
   // Photo upload callbacks
   const handleImageUploaded = (
     uri: string,
     target: { type: 'service'; index: number } | { type: 'package'; packageId: string; index: number }
   ) => {
     if (target.type === 'service') {
-      const nextImages = [...workingCopy.images];
-      if (target.index < nextImages.length) {
-        nextImages[target.index] = uri;
-      } else if (nextImages.length < 6) {
-        nextImages.push(uri);
-      }
-      setWorkingCopy((prev) => ({ ...prev, images: nextImages }));
+      setWorkingCopy((prev) => {
+        const nextImages = [...prev.images];
+        if (target.index < nextImages.length) {
+          nextImages[target.index] = uri;
+        } else if (nextImages.length < 6) {
+          nextImages.push(uri);
+        }
+        return { ...prev, images: nextImages };
+      });
+      scanPickedPhoto(uri, { type: 'service' });
     } else if (target.type === 'package') {
       setWorkingCopy((prev) => ({
         ...prev,
@@ -448,6 +521,7 @@ export const EditServiceScreen: React.FC = () => {
           return pkg;
         }),
       }));
+      scanPickedPhoto(uri, { type: 'package', packageId: target.packageId });
     }
   };
 
@@ -556,6 +630,7 @@ export const EditServiceScreen: React.FC = () => {
 
             <ImageUploadGrid
               images={workingCopy.images}
+              slotStatuses={workingCopy.images.map((u) => imageStatuses[u] || 'idle')}
               maxImages={6}
               columns={3}
               columnGap={24}
@@ -565,13 +640,29 @@ export const EditServiceScreen: React.FC = () => {
               isError={hasAttemptedSave && workingCopy.images.length === 0}
               showRemoveBadge={true}
               onSlotPress={(idx) => handleServiceSlotPress(idx)}
-              onRemoveImage={(idx) =>
+              onRemoveImage={(idx) => {
+                const removedUri = workingCopy.images[idx];
+                const remaining = workingCopy.images.filter((_, i) => i !== idx);
                 setWorkingCopy((prev) => ({
                   ...prev,
                   images: prev.images.filter((_, i) => i !== idx),
-                }))
-              }
+                }));
+                if (removedUri) {
+                  setImageStatuses((prev) => {
+                    const next = { ...prev };
+                    delete next[removedUri];
+                    if (!remaining.some((u) => next[u] === 'flagged')) {
+                      setServiceFlaggedNotice(null);
+                    }
+                    return next;
+                  });
+                }
+              }}
               accessibilityLabelPrefix="Service photo"
+            />
+            <AiFlaggedNoticeBanner
+              message={serviceFlaggedNotice}
+              onDismiss={() => setServiceFlaggedNotice(null)}
             />
           </View>
 
@@ -852,6 +943,7 @@ export const EditServiceScreen: React.FC = () => {
           <View style={styles.fieldSection} onLayout={setFieldLayout('package')}>
             <PackageBlockList
               packages={workingCopy.packages}
+              imageStatuses={imageStatuses}
               mode="edit"
               showSectionHeader={true}
               showSubtitle={false}
@@ -867,6 +959,10 @@ export const EditServiceScreen: React.FC = () => {
               }}
               onFocusContents={(pkgId, offset) => handleFocusField('packageContents', offset)}
               onFocusPrice={(pkgId, offset) => handleFocusField('packagePrice', offset)}
+            />
+            <AiFlaggedNoticeBanner
+              message={packageFlaggedNotice}
+              onDismiss={() => setPackageFlaggedNotice(null)}
             />
           </View>
 

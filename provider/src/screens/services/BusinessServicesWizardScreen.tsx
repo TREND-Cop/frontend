@@ -38,6 +38,11 @@ import { useNativeDock } from '../../utils/useNativeDock';
 import { ServiceFormSkeleton } from '../../components/wizard/ServiceFormSkeleton';
 import { DashedPhotoSlot } from '../../components/wizard/DashedPhotoSlot';
 import { ImageUploadGrid } from '../../components/ImageUploadGrid';
+import { PhotoSlotStatus } from '../../components/ImageUploadTile';
+import {
+  AiFlaggedNoticeBanner,
+  uploadAndScanProviderPhoto,
+} from '../../components/AiFlaggedNoticeBanner';
 import { triggerLightHaptic } from '../../utils/haptics';
 import { getServicePricing, formatNaira } from '../../utils/servicePricing';
 
@@ -223,16 +228,69 @@ export const BusinessServicesWizardScreen: React.FC = () => {
     setDraftField,
     addImage,
     replaceImage,
+    swapImageUri,
     removeImage,
     addPackage,
     updatePackage,
     addPackageImage,
     replacePackageImage,
+    swapPackageImageUri,
     removePackageImage,
     resetDraft,
     isStep1Valid,
     firstMissingField,
   } = useServiceDraft();
+
+  // Instant per-slot AI authenticity scan state (keyed by image URI so reordering/removal stays accurate)
+  const [imageStatuses, setImageStatuses] = useState<Record<string, PhotoSlotStatus>>({});
+  const [serviceFlaggedNotice, setServiceFlaggedNotice] = useState<string | null>(null);
+  const [packageFlaggedNotice, setPackageFlaggedNotice] = useState<string | null>(null);
+
+  const scanPickedPhoto = useCallback(
+    (
+      localUri: string,
+      target: { type: 'service' } | { type: 'package'; packageId: string }
+    ) => {
+      if (!localUri || /^https?:\/\//i.test(localUri)) return;
+      setImageStatuses((prev) => ({ ...prev, [localUri]: 'scanning' }));
+      const filename =
+        target.type === 'package'
+          ? `package_${Date.now()}.jpg`
+          : `service_${Date.now()}.jpg`;
+
+      uploadAndScanProviderPhoto(localUri, filename, 'service_photo', 'business')
+        .then((res) => {
+          if (res.ok && res.url) {
+            const finalUrl = res.url;
+            if (target.type === 'service') {
+              swapImageUri(localUri, finalUrl);
+            } else {
+              swapPackageImageUri(target.packageId, localUri, finalUrl);
+            }
+            setImageStatuses((prev) => {
+              const next = { ...prev };
+              delete next[localUri];
+              next[finalUrl] = res.flagged ? 'flagged' : 'approved';
+              return next;
+            });
+            if (res.flagged && res.notice) {
+              triggerLightHaptic();
+              if (target.type === 'service') {
+                setServiceFlaggedNotice(res.notice);
+              } else {
+                setPackageFlaggedNotice(res.notice);
+              }
+            }
+          } else {
+            setImageStatuses((prev) => ({ ...prev, [localUri]: 'idle' }));
+          }
+        })
+        .catch(() => {
+          setImageStatuses((prev) => ({ ...prev, [localUri]: 'idle' }));
+        });
+    },
+    [swapImageUri, swapPackageImageUri]
+  );
 
   // Field layout coordinates for measured auto-scroll
   const fieldOffsets = useRef<Record<string, number>>({});
@@ -445,6 +503,7 @@ export const BusinessServicesWizardScreen: React.FC = () => {
           } else {
             addImage(uri);
           }
+          scanPickedPhoto(uri, { type: 'service' });
         } else if (target.type === 'package' && target.packageId) {
           const pkg = draft.packages.find((p) => p.id === target.packageId);
           if (pkg && target.slotIndex !== undefined && target.slotIndex < pkg.images.length) {
@@ -452,6 +511,7 @@ export const BusinessServicesWizardScreen: React.FC = () => {
           } else {
             addPackageImage(target.packageId, uri);
           }
+          scanPickedPhoto(uri, { type: 'package', packageId: target.packageId });
         }
       }
     } catch (e) {
@@ -483,8 +543,13 @@ export const BusinessServicesWizardScreen: React.FC = () => {
         if (!result.canceled && result.assets) {
           if (isReplacing && result.assets[0]) {
             replaceImage(target.slotIndex!, result.assets[0].uri);
+            scanPickedPhoto(result.assets[0].uri, { type: 'service' });
           } else {
-            result.assets.forEach((a) => addImage(a.uri));
+            const remaining = Math.max(0, 6 - draft.images.length);
+            result.assets.slice(0, remaining).forEach((a) => {
+              addImage(a.uri);
+              scanPickedPhoto(a.uri, { type: 'service' });
+            });
           }
         }
       } else if (target.type === 'package' && target.packageId) {
@@ -501,8 +566,13 @@ export const BusinessServicesWizardScreen: React.FC = () => {
         if (!result.canceled && result.assets) {
           if (isReplacing && result.assets[0]) {
             replacePackageImage(target.packageId, target.slotIndex!, result.assets[0].uri);
+            scanPickedPhoto(result.assets[0].uri, { type: 'package', packageId: target.packageId });
           } else {
-            result.assets.forEach((a) => addPackageImage(target.packageId!, a.uri));
+            const remaining = Math.max(0, 6 - (pkg?.images.length || 0));
+            result.assets.slice(0, remaining).forEach((a) => {
+              addPackageImage(target.packageId!, a.uri);
+              scanPickedPhoto(a.uri, { type: 'package', packageId: target.packageId! });
+            });
           }
         }
       }
@@ -776,6 +846,7 @@ export const BusinessServicesWizardScreen: React.FC = () => {
 
             <ImageUploadGrid
               images={draft.images}
+              slotStatuses={draft.images.map((u) => imageStatuses[u] || 'idle')}
               maxImages={6}
               columns={3}
               columnGap={24}
@@ -785,8 +856,26 @@ export const BusinessServicesWizardScreen: React.FC = () => {
               isError={showImageError}
               showRemoveBadge={true}
               onSlotPress={(index) => handleSlotPress('service', index)}
-              onRemoveImage={(index) => removeImage(index)}
+              onRemoveImage={(index) => {
+                const removedUri = draft.images[index];
+                removeImage(index);
+                const remaining = draft.images.filter((_, i) => i !== index);
+                if (removedUri) {
+                  setImageStatuses((prev) => {
+                    const next = { ...prev };
+                    delete next[removedUri];
+                    if (!remaining.some((u) => next[u] === 'flagged')) {
+                      setServiceFlaggedNotice(null);
+                    }
+                    return next;
+                  });
+                }
+              }}
               accessibilityLabelPrefix="Service photo"
+            />
+            <AiFlaggedNoticeBanner
+              message={serviceFlaggedNotice}
+              onDismiss={() => setServiceFlaggedNotice(null)}
             />
           </View>
 
@@ -1081,6 +1170,7 @@ export const BusinessServicesWizardScreen: React.FC = () => {
           <View style={styles.fieldSection} onLayout={setFieldLayout('package')}>
             <PackageBlockList
               packages={draft.packages}
+              imageStatuses={imageStatuses}
               mode="create"
               showSectionHeader={true}
               showSubtitle={true}
@@ -1088,7 +1178,18 @@ export const BusinessServicesWizardScreen: React.FC = () => {
               onAddPackage={addPackage}
               onUpdatePackage={updatePackage}
               onSlotPress={(pkgId, slotIdx) => handleSlotPress('package', slotIdx, pkgId)}
-              onRemoveImage={(pkgId, slotIdx) => removePackageImage(pkgId, slotIdx)}
+              onRemoveImage={(pkgId, slotIdx) => {
+                const pkg = draft.packages.find((p) => p.id === pkgId);
+                const removedUri = pkg?.images[slotIdx];
+                removePackageImage(pkgId, slotIdx);
+                if (removedUri) {
+                  setImageStatuses((prev) => {
+                    const next = { ...prev };
+                    delete next[removedUri];
+                    return next;
+                  });
+                }
+              }}
               onOpenGuide={handleOpenGuide}
               onDurationPress={(pkgId) => {
                 triggerLightHaptic();
@@ -1096,6 +1197,10 @@ export const BusinessServicesWizardScreen: React.FC = () => {
               }}
               onFocusContents={(pkgId, offset) => handleFocusField('packageContents', offset)}
               onFocusPrice={(pkgId, offset) => handleFocusField('packagePrice', offset)}
+            />
+            <AiFlaggedNoticeBanner
+              message={packageFlaggedNotice}
+              onDismiss={() => setPackageFlaggedNotice(null)}
             />
           </View>
         </ScrollView>
