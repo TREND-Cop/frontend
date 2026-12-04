@@ -272,12 +272,26 @@ export const trendApi = {
         body: payload,
       }),
 
-    login: async (payload: { identifier: string; password: string }) => {
+    login: async (payload: {
+      identifier: string;
+      password: string;
+      role?: 'client' | 'business';
+    }): Promise<ApiResponse<any>> => {
       const res = await apiRequest<any>('/api/auth/login', {
         method: 'POST',
         auth: false,
-        body: payload,
+        body: { role: 'client', ...payload },
       });
+      if (res.ok && res.data?.user?.role && res.data.user.role !== 'client') {
+        await clearAuthToken();
+        return {
+          ok: false,
+          status: 403,
+          data: null,
+          error:
+            'This account is registered as a Business Owner. Please sign in through the Business Owner section or sign up for a separate Customer account.',
+        };
+      }
       const token = res.ok ? extractToken(res.data) : null;
       if (token) {
         await setAuthToken(token);
@@ -285,12 +299,25 @@ export const trendApi = {
       return res;
     },
 
-    google: async (payload: { id_token: string; role?: 'client' | 'business' }) => {
+    google: async (payload: {
+      id_token: string;
+      role?: 'client' | 'business';
+    }): Promise<ApiResponse<any>> => {
       const res = await apiRequest<any>('/api/auth/google', {
         method: 'POST',
         auth: false,
         body: { role: 'client', ...payload },
       });
+      if (res.ok && res.data?.user?.role && res.data.user.role !== 'client') {
+        await clearAuthToken();
+        return {
+          ok: false,
+          status: 403,
+          data: null,
+          error:
+            'This account is registered as a Business Owner. Please sign in through the Business Owner section or sign up for a separate Customer account.',
+        };
+      }
       const token = res.ok ? extractToken(res.data) : null;
       if (token) {
         await setAuthToken(token);
@@ -305,25 +332,30 @@ export const trendApi = {
         body: payload,
       }),
 
-    otpVerify: (payload: { target: string; code: string }) =>
+    otpVerify: (payload: { target: string; code: string; role?: 'client' | 'business' }) =>
       apiRequest<any>('/api/auth/otp/verify', {
         method: 'POST',
         auth: false,
-        body: payload,
+        body: { role: 'client', ...payload },
       }),
 
-    forgotPassword: (payload: { identifier: string }) =>
+    forgotPassword: (payload: { identifier: string; role?: 'client' | 'business' }) =>
       apiRequest<any>('/api/auth/password/forgot', {
         method: 'POST',
         auth: false,
-        body: payload,
+        body: { role: 'client', ...payload },
       }),
 
-    resetPassword: (payload: { identifier: string; code: string; new_password: string }) =>
+    resetPassword: (payload: {
+      identifier: string;
+      code: string;
+      new_password: string;
+      role?: 'client' | 'business';
+    }) =>
       apiRequest<any>('/api/auth/password/reset', {
         method: 'POST',
         auth: false,
-        body: payload,
+        body: { role: 'client', ...payload },
       }),
 
     me: () => apiRequest<any>('/api/auth/me', { method: 'GET', auth: true }),

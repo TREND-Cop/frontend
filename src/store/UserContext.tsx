@@ -90,6 +90,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const res = await trendApi.auth.me();
           if (res.ok && res.data) {
             const user = res.data.user || res.data;
+            if (user.role && user.role !== 'client') {
+              await clearAuthToken();
+              await AsyncStorage.removeItem(USER_STORAGE_KEY);
+              setProfileData({ ...DEFAULT_PROFILE, isLoggedIn: false });
+              return;
+            }
             const merged: UserProfileData = {
               ...initialProfile,
               fullName: user.name ?? initialProfile.fullName,
