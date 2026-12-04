@@ -35,6 +35,7 @@ import { InAppShareModal } from '../components/InAppShareModal';
 import { BookmarkBottomSheetModal } from '../components/BookmarkBottomSheetModal';
 import { GlobalTopToast } from '../components/ui/GlobalTopToast';
 import { ExitAppDialog } from '../components/ExitAppDialog';
+import { WebInstallPrompt } from '../components/WebInstallPrompt';
 import { calculateNativeDock } from '../utils/useNativeDock';
 
 /**
@@ -204,6 +205,9 @@ export default function RootLayout() {
 
               {/* ─── Global Native Back Exit Confirmation Dialog ───────── */}
               <ExitAppDialog />
+
+              {/* ─── Global Mobile Web PWA Install Prompt ("Add TREND to your home screen") ─── */}
+              <WebInstallPrompt />
               </MessagesProvider>
             </FavoritesProvider>
           </BookingProvider>
