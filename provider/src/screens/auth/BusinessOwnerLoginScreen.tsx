@@ -144,15 +144,16 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
   };
 
   const handleLogin = async () => {
+    if (isLoading) return;
     setIdentifierTouched(true);
     setPasswordTouched(true);
 
     if (!isIdentifierValid) {
-      setIdentifierError('Incorrect business name or number');
+      setIdentifierError('Please enter your business name, email, or phone number');
       return;
     }
     if (!isPasswordValid) {
-      setPasswordError('Incorrect password input');
+      setPasswordError('Please enter your password');
       return;
     }
 
@@ -165,20 +166,27 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
     let res = await trendApi.auth.login({
       identifier: rawId,
       password,
+      role: 'business',
     });
 
-    if (!res.ok && res.status === 401 && /^\d+$/.test(rawId)) {
-      const withCode = `${selectedCountry.code}${rawId.replace(/^0/, '')}`;
+    const strippedDigits = rawId.replace(/[\s().-]+/g, '');
+    if (!res.ok && (res.status === 401 || res.status === 404) && /^\d{7,15}$/.test(strippedDigits)) {
+      const withCode = `${selectedCountry.code}${strippedDigits.replace(/^0+/, '')}`;
       res = await trendApi.auth.login({
         identifier: withCode,
         password,
+        role: 'business',
       });
     }
 
     if (!res.ok) {
       setIsLoading(false);
-      const errMsg = res.error || 'Incorrect business name or number';
-      if (errMsg.toLowerCase().includes('password') && !errMsg.toLowerCase().includes('credentials')) {
+      const errMsg = res.error || 'Incorrect business name or phone number';
+      const lower = errMsg.toLowerCase();
+      if (
+        lower.includes('incorrect password') ||
+        (lower.includes('password') && !lower.includes('google') && !lower.includes('credentials'))
+      ) {
         setPasswordError(errMsg);
       } else {
         setIdentifierError(errMsg);
@@ -395,10 +403,14 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
                 onChangeText={(text) => {
                   setPassword(text);
                   if (passwordError) setPasswordError(null);
+                  if (identifierError) setIdentifierError(null);
                 }}
                 onBlur={handlePasswordBlur}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
               />
 
               {/* Right: Exactly ONE icon (Checkmark when valid & unmasked, Eye Toggle otherwise) */}
@@ -436,7 +448,7 @@ export const BusinessOwnerLoginScreen: React.FC<BusinessOwnerLoginScreenProps> =
           <View style={styles.forgotPasswordContainer}>
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => console.log('Forgotten Password')}
+              onPress={() => safeRouter.push('/forgot-password' as any)}
             >
               <Text style={styles.forgotPasswordText}>Forgotten password?</Text>
             </TouchableOpacity>

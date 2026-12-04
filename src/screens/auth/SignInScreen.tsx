@@ -94,6 +94,7 @@ export const SignInScreen = ({ navigation }: { navigation?: any }) => {
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   useEffect(() => {
@@ -148,58 +149,65 @@ export const SignInScreen = ({ navigation }: { navigation?: any }) => {
    * Handles the "Sign In" button press via live Trend REST API.
    */
   const handleSignIn = useCallback(async () => {
-    if (!formValid) return;
+    if (!formValid || isSubmitting) return;
 
     // Reset previous errors
     setUsernameError(null);
     setPasswordError(null);
+    setIsSubmitting(true);
 
-    const identifier = usernameOrPhone.trim();
-    const res = await trendApi.auth.login({
-      identifier,
-      password,
-    });
+    try {
+      const identifier = usernameOrPhone.trim();
+      const res = await trendApi.auth.login({
+        identifier,
+        password,
+        role: 'client',
+      });
 
-    if (!res.ok) {
-      const msg = (res.error || '').toLowerCase();
-      if (msg.includes('password') && !msg.includes('credentials')) {
-        setPasswordTouched(true);
-        setPasswordError(res.error || 'Incorrect password');
-      } else if (
-        res.status === 401 ||
-        res.status === 404 ||
-        msg.includes('wrong credentials') ||
-        msg.includes('user') ||
-        msg.includes('phone') ||
-        msg.includes('not found') ||
-        msg.includes('invalid')
-      ) {
-        setUsernameTouched(true);
-        setUsernameError(res.error || 'Username or Phone Number is incorrect');
-      } else {
-        setUsernameTouched(true);
-        setUsernameError(res.error || 'Unable to sign in right now. Please try again.');
+      if (!res.ok) {
+        const msg = (res.error || '').toLowerCase();
+        if (
+          msg.includes('incorrect password') ||
+          (msg.includes('password') && !msg.includes('google') && !msg.includes('credentials'))
+        ) {
+          setPasswordTouched(true);
+          setPasswordError(res.error || 'Incorrect password. Please try again.');
+        } else if (res.status === 403) {
+          setUsernameTouched(true);
+          setUsernameError(res.error || 'Please sign in through the matching section for this account.');
+        } else if (res.status === 404 || msg.includes('no account found') || msg.includes('not found')) {
+          setUsernameTouched(true);
+          setUsernameError(res.error || 'No account found with that username, email, or phone number.');
+        } else if (res.status === 401) {
+          setUsernameTouched(true);
+          setUsernameError(res.error || 'Incorrect username, phone number, or password.');
+        } else {
+          setUsernameTouched(true);
+          setUsernameError(res.error || 'Unable to sign in right now. Please try again.');
+        }
+        return;
       }
-      return;
-    }
 
-    const user = res.data?.user || res.data || {};
-    const looksLikePhone = /^[+\d\s()-]{7,}$/.test(identifier);
-    await updateProfile({
-      isLoggedIn: true,
-      phone: user.phone || (looksLikePhone ? identifier : null),
-      email: user.email || (identifier.includes('@') ? identifier : null),
-      fullName: user.name || null,
-      username: user.username || user.name || identifier,
-      avatarUri: user.image || null,
-    });
+      const user = res.data?.user || res.data || {};
+      const looksLikePhone = /^[+\d\s()-]{7,}$/.test(identifier);
+      await updateProfile({
+        isLoggedIn: true,
+        phone: user.phone || (looksLikePhone ? identifier : null),
+        email: user.email || (identifier.includes('@') ? identifier : null),
+        fullName: user.name || null,
+        username: user.username || user.name || identifier,
+        avatarUri: user.image || null,
+      });
 
-    if (navigation?.navigate) {
-      navigation.navigate('SignInSuccess');
-    } else {
-      safeRouter.replace({ pathname: '/sign-in-success', params: { mode: 'sign-in' } } as any);
+      if (navigation?.navigate) {
+        navigation.navigate('SignInSuccess');
+      } else {
+        safeRouter.replace({ pathname: '/sign-in-success', params: { mode: 'sign-in' } } as any);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
-  }, [formValid, usernameOrPhone, password, navigation, safeRouter, updateProfile]);
+  }, [formValid, isSubmitting, usernameOrPhone, password, navigation, safeRouter, updateProfile]);
 
   const finishGoogleAuth = useCallback(
     async (res: Awaited<ReturnType<typeof signInWithGoogle>>) => {
@@ -302,11 +310,14 @@ export const SignInScreen = ({ navigation }: { navigation?: any }) => {
             onChangeText={(text) => {
               setUsernameOrPhone(text);
               if (usernameError) setUsernameError(null);
+              if (passwordError) setPasswordError(null);
             }}
-            placeholder="Enter username or phone number"
+            placeholder="Enter username, email, or phone number"
             autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
             error={usernameError}
-            isValid={usernameOrPhone.trim().length > 0}
+            isValid={usernameOrPhone.trim().length > 0 && !usernameError}
             touched={usernameTouched}
             onBlur={handleUsernameBlur}
           />
@@ -318,12 +329,17 @@ export const SignInScreen = ({ navigation }: { navigation?: any }) => {
             onChangeText={(text) => {
               setPassword(text);
               if (passwordError) setPasswordError(null);
+              if (usernameError) setUsernameError(null);
             }}
             placeholder="Enter password"
             secureTextEntry
             showPasswordToggle
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={handleSignIn}
             error={passwordError}
-            isValid={password.length > 0}
+            isValid={password.length > 0 && !passwordError}
             touched={passwordTouched}
             onBlur={handlePasswordBlur}
           />
@@ -338,9 +354,9 @@ export const SignInScreen = ({ navigation }: { navigation?: any }) => {
 
           {/* ─── Sign In Button ─────────────────────────────────────────── */}
           <PrimaryButton
-            title="Sign In"
+            title={isSubmitting ? 'Signing in...' : 'Sign In'}
             onPress={handleSignIn}
-            disabled={!formValid}
+            disabled={!formValid || isSubmitting}
           />
 
           {/* ─── Social Login ───────────────────────────────────────────── */}
