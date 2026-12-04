@@ -303,10 +303,17 @@ export const SalonLocationScreen = () => {
 
   // Open native navigation/directions (Google Maps / Apple Maps turn-by-turn directions)
   const handleShowDirections = async () => {
-    const encoded = encodeURIComponent(salonAddress);
+    const hasCoords =
+      liveBusiness?.lat != null &&
+      liveBusiness?.lng != null &&
+      Number.isFinite(Number(liveBusiness.lat)) &&
+      Number.isFinite(Number(liveBusiness.lng));
+    const encoded = hasCoords
+      ? `${Number(liveBusiness.lat)},${Number(liveBusiness.lng)}`
+      : encodeURIComponent(salonAddress);
     const googleDirectionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
     const googleNavUrl = `google.navigation:q=${encoded}&mode=d`;
-    const geoUrl = `geo:0,0?q=${encoded}`;
+    const geoUrl = `geo:${hasCoords ? encoded : '0,0'}?q=${encoded}`;
     const appleMapsUrl = `maps://?daddr=${encoded}&dirflg=d`;
 
     if (Platform.OS === 'android') {

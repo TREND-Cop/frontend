@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AdminsListResponse,
   AdminUser,
@@ -47,19 +47,47 @@ import { BroadcastModal } from './components/BroadcastModal';
 import { ChatDrawer, ChatTargetHint } from './components/ChatDrawer';
 import { FilterSelect } from './components/FilterSelect';
 import { LoginPage } from './pages/LoginPage';
-import { OverviewPage } from './pages/OverviewPage';
-import { MessagesPage } from './pages/MessagesPage';
-import { FunnelsPage } from './pages/FunnelsPage';
-import { FeatureUsagePage } from './pages/FeatureUsagePage';
-import { PaymentsPage } from './pages/PaymentsPage';
-import { BookingsPage } from './pages/BookingsPage';
-import { MarketplaceHealthPage } from './pages/MarketplaceHealthPage';
-import { UsersPage, UsersPageTab } from './pages/UsersPage';
-import { UsersSalonsPage } from './pages/UsersSalonsPage';
-import { ModerationPage } from './pages/ModerationPage';
-import { SystemHealthPage } from './pages/SystemHealthPage';
-import { AuditLogPage } from './pages/AuditLogPage';
-import { AdminAccessPage } from './pages/AdminAccessPage';
+import type { UsersPageTab } from './pages/UsersPage';
+
+const OverviewPage = lazy(() =>
+  import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage }))
+);
+const MessagesPage = lazy(() =>
+  import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
+);
+const FunnelsPage = lazy(() =>
+  import('./pages/FunnelsPage').then((m) => ({ default: m.FunnelsPage }))
+);
+const FeatureUsagePage = lazy(() =>
+  import('./pages/FeatureUsagePage').then((m) => ({ default: m.FeatureUsagePage }))
+);
+const PaymentsPage = lazy(() =>
+  import('./pages/PaymentsPage').then((m) => ({ default: m.PaymentsPage }))
+);
+const BookingsPage = lazy(() =>
+  import('./pages/BookingsPage').then((m) => ({ default: m.BookingsPage }))
+);
+const MarketplaceHealthPage = lazy(() =>
+  import('./pages/MarketplaceHealthPage').then((m) => ({ default: m.MarketplaceHealthPage }))
+);
+const UsersPage = lazy(() =>
+  import('./pages/UsersPage').then((m) => ({ default: m.UsersPage }))
+);
+const UsersSalonsPage = lazy(() =>
+  import('./pages/UsersSalonsPage').then((m) => ({ default: m.UsersSalonsPage }))
+);
+const ModerationPage = lazy(() =>
+  import('./pages/ModerationPage').then((m) => ({ default: m.ModerationPage }))
+);
+const SystemHealthPage = lazy(() =>
+  import('./pages/SystemHealthPage').then((m) => ({ default: m.SystemHealthPage }))
+);
+const AuditLogPage = lazy(() =>
+  import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage }))
+);
+const AdminAccessPage = lazy(() =>
+  import('./pages/AdminAccessPage').then((m) => ({ default: m.AdminAccessPage }))
+);
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -768,9 +796,16 @@ export function App() {
         </div>
       )}
 
-      {route === 'overview' && (
-        <OverviewPage data={overviewData} loading={loading} onNavigate={setRoute} />
-      )}
+      <Suspense
+        fallback={
+          <div className="bg-surface border border-outline rounded-card p-2xl text-on-surface-variant font-body text-body-md animate-pulse">
+            Loading section…
+          </div>
+        }
+      >
+        {route === 'overview' && (
+          <OverviewPage data={overviewData} loading={loading} onNavigate={setRoute} />
+        )}
 
       {route === 'messages' && (
         <MessagesPage
@@ -884,13 +919,14 @@ export function App() {
 
       {route === 'audit' && <AuditLogPage data={auditData} loading={loading} />}
 
-      {route === 'admins' && isMainAdminUser(user) && (
-        <AdminAccessPage
-          data={adminsData}
-          loading={loading}
-          onRefresh={() => void loadActiveRouteData()}
-        />
-      )}
+        {route === 'admins' && isMainAdminUser(user) && (
+          <AdminAccessPage
+            data={adminsData}
+            loading={loading}
+            onRefresh={() => void loadActiveRouteData()}
+          />
+        )}
+      </Suspense>
 
       <ChatDrawer
         open={chatOpen}

@@ -721,7 +721,10 @@ export default function ExploreScreen() {
       rating: s.rating ? s.rating.toFixed(1) : 'New',
       reviews: String(s.reviews || 0),
       currentPrice: s.priceFrom || '₦0',
-      location: s.location || 'Nigeria',
+      location:
+        s.distance && s.numericDistance < 999
+          ? `${s.location || 'Nigeria'} (${s.distance})`
+          : s.location || 'Nigeria',
       status: s.isOpen ? 'Open' : 'Closed',
       image: s.images?.[0] ? { uri: s.images[0] } : null,
       imageHeight: 144,

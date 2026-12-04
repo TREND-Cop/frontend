@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { trendApi, extractArray } from '../api/trendApi';
 import type { SalonItem } from '../screens/home/mockSalons';
+import { useUserGeo, haversineKm, formatDistanceKm, GeoCoords } from './useUserGeo';
 
 export interface LiveBackendService {
   id: string;
@@ -10,6 +11,8 @@ export interface LiveBackendService {
   business_description?: string;
   business_address?: string;
   business_city?: string;
+  business_lat?: number | null;
+  business_lng?: number | null;
   business_phone?: string;
   business_logo?: string;
   business_photos?: string[];
@@ -159,6 +162,8 @@ function normalizeServiceRow(row: any): LiveBackendService {
     business_description: row.business_description || '',
     business_address: row.business_address || row.address || '',
     business_city: row.business_city || row.city || '',
+    business_lat: row.business_lat != null ? Number(row.business_lat) : row.lat != null ? Number(row.lat) : null,
+    business_lng: row.business_lng != null ? Number(row.business_lng) : row.lng != null ? Number(row.lng) : null,
     business_phone: row.business_phone || '',
     business_logo: row.business_logo || '',
     business_photos: businessPhotos,
@@ -216,7 +221,10 @@ export function mapServicesToFeedCards(services: LiveBackendService[]): LiveFeed
     });
 }
 
-export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[] {
+export function mapServicesToSalons(
+  services: LiveBackendService[],
+  userCoords?: GeoCoords | null
+): SalonItem[] {
   const byBiz = new Map<string, LiveBackendService[]>();
   for (const s of services) {
     const key = s.business_id || s.id;
@@ -259,14 +267,21 @@ export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[]
           ? 'female'
           : 'unisex';
 
+    const salonLat = first.business_lat ?? null;
+    const salonLng = first.business_lng ?? null;
+    const realKm =
+      userCoords && salonLat != null && salonLng != null
+        ? haversineKm(userCoords.lat, userCoords.lng, salonLat, salonLng)
+        : null;
+
     salons.push({
       id: bizId,
       ownerId: first.owner_id,
       name: first.business_name || 'TREND Salon',
       rating: avgRating,
       reviews: totalReviews,
-      distance: first.business_city || '',
-      numericDistance: 0,
+      distance: realKm !== null ? formatDistanceKm(realKm) : first.business_city || '',
+      numericDistance: realKm !== null ? realKm : 999,
       isOpen: first.business_is_open !== false,
       location,
       time: hoursInfo.workTime,
@@ -284,8 +299,14 @@ export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[]
       closingTime: hoursInfo.closingTime,
       images,
       categories,
+      lat: salonLat,
+      lng: salonLng,
     });
   });
+
+  if (userCoords) {
+    salons.sort((a, b) => a.numericDistance - b.numericDistance);
+  }
 
   return salons;
 }
@@ -296,6 +317,7 @@ export function invalidateLiveCatalogCache() {
 }
 
 export function useLiveCatalog(query?: { category?: string; business_id?: string; q?: string }) {
+  const { coords: userCoords } = useUserGeo();
   const hasFilter = Boolean(query?.category || query?.business_id || query?.q);
   const [services, setServices] = useState<LiveBackendService[]>(() =>
     !hasFilter && cachedServices.length > 0 ? cachedServices : []
@@ -330,10 +352,14 @@ export function useLiveCatalog(query?: { category?: string; business_id?: string
     fetchCatalog();
   }, [fetchCatalog]);
 
+  const feedCards = useMemo(() => mapServicesToFeedCards(services), [services]);
+  const salons = useMemo(() => mapServicesToSalons(services, userCoords), [services, userCoords]);
+
   return {
     services,
-    feedCards: mapServicesToFeedCards(services),
-    salons: mapServicesToSalons(services),
+    feedCards,
+    salons,
+    userCoords,
     isLoading,
     refresh: fetchCatalog,
   };

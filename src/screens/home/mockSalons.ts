@@ -23,6 +23,8 @@ export interface SalonItem {
   closingTime?: string;
   workDays?: string;
   workTime?: string;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export const MOCK_SALONS: SalonItem[] = [
