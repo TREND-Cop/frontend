@@ -77,6 +77,10 @@ export interface Service {
   discount?: number | null;
   category?: any;
   description?: string;
+  serviceTimeDetails?: string;
+  maintenance?: string;
+  audience?: string;
+  styleTypes?: string;
   staff?: StaffMember[];
   addOns?: AddOnItem[];
   packages?: ServicePackageItem[];
@@ -240,6 +244,10 @@ export async function addCreatedService(service: Service): Promise<void> {
       name: service.name,
       category: categoryName,
       description: service.description || '',
+      service_time_details: service.serviceTimeDetails || '',
+      maintenance: service.maintenance || '',
+      audience: service.audience || '',
+      style_types: service.styleTypes || '',
       price: Number(service.price || 0),
       duration: parseDurationToMinutes(service.duration),
       kind: 'service',
@@ -253,6 +261,47 @@ export async function addCreatedService(service: Service): Promise<void> {
 
     if (!createRes.ok) {
       throw new Error(createRes.error || 'Could not publish service right now. Please try again.');
+    }
+
+    // Also persist any populated packages attached during service creation
+    if (Array.isArray(service.packages) && service.packages.length > 0) {
+      for (let pIdx = 0; pIdx < service.packages.length; pIdx++) {
+        const pkg = service.packages[pIdx];
+        const pkgPrice = Number(pkg.price || 0);
+        const pkgContents = (pkg.contents || '').trim();
+        if (!pkgContents && pkgPrice <= 0 && (!pkg.images || pkg.images.length === 0)) continue;
+
+        const pkgUploadedUrls: string[] = [];
+        for (let i = 0; i < (pkg.images || []).length; i++) {
+          const candidate = pkg.images[i];
+          if (!candidate) continue;
+          if (/^https?:\/\//i.test(candidate)) {
+            pkgUploadedUrls.push(candidate);
+            continue;
+          }
+          const up = await trendApi.uploads.uploadMedia(
+            candidate,
+            `package_${pIdx + 1}_${i + 1}.jpg`,
+            'image/jpeg',
+            'business',
+            'service_photo'
+          );
+          const url = up.data?.url || up.data?.secure_url;
+          if (up.ok && url) pkgUploadedUrls.push(url);
+        }
+
+        await trendApi.business
+          .createService({
+            name: `${service.name} Package${service.packages.length > 1 ? ` ${pIdx + 1}` : ''}`,
+            category: categoryName,
+            description: pkgContents,
+            price: pkgPrice > 0 ? pkgPrice : Number(service.price || 0),
+            duration: parseDurationToMinutes(pkg.duration || service.duration),
+            kind: 'package',
+            images: pkgUploadedUrls,
+          })
+          .catch(() => {});
+      }
     }
 
     const createdId = createRes.data?.id || createRes.data?.service?.id;

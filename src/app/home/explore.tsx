@@ -35,7 +35,7 @@ import { SafeImage } from '../../components/ui/SafeImage';
 import { ExploreSkeleton } from '../../components/ui/ExploreSkeleton';
 import { useTabSkeleton } from '../../utils/tabSkeletonStore';
 import { FilterModal, FilterState, PRICE_STEPS } from '../../components/FilterModal';
-import { MOCK_SALONS } from '../../screens/home/mockSalons';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { typography } from '../../constants/theme';
 
 const { width, height } = Dimensions.get('window');
@@ -703,10 +703,39 @@ export default function ExploreScreen() {
   // Track how many times user has used the filter page for filtering
   const [filterUsageCount, setFilterUsageCount] = useState<number>(0);
   const [selectedSalonId, setSelectedSalonId] = useState<string | null>(null);
+  const { salons: liveSalons } = useLiveCatalog();
 
-  // Dynamic filtered places based on active amenity filters, price pin, or filterMode (trending/popular)
+  const liveExplorePlaces = useMemo<ExplorePlace[]>(() => {
+    const MAP_PIN_SLOTS = [
+      { top: 300, left: 190 },
+      { top: 340, left: 320 },
+      { top: 410, left: 240 },
+      { top: 445, left: 380 },
+      { top: 280, left: 290 },
+      { top: 375, left: 165 },
+    ];
+    return liveSalons.map((s, idx) => ({
+      id: s.id,
+      title: s.name,
+      isVerified: Boolean(s.isVerified),
+      rating: s.rating ? s.rating.toFixed(1) : 'New',
+      reviews: String(s.reviews || 0),
+      currentPrice: s.priceFrom || '₦0',
+      location: s.location || 'Nigeria',
+      status: s.isOpen ? 'Open' : 'Closed',
+      image: s.images?.[0] ? { uri: s.images[0] } : null,
+      imageHeight: 144,
+      imageBorderRadius: 16,
+      titleSize: 17,
+      amenities: s.amenities || [],
+      pinPrice: s.priceFrom || 'Book',
+      mapCoord: MAP_PIN_SLOTS[idx % MAP_PIN_SLOTS.length],
+    }));
+  }, [liveSalons]);
+
+  // Dynamic filtered places strictly from live backend salons
   const filteredPlaces = useMemo(() => {
-    let list = [...EXPLORE_PLACES];
+    let list = [...liveExplorePlaces];
 
     if (activeAmenity) {
       list = list.filter((place) => place.amenities.includes(activeAmenity));
@@ -721,46 +750,39 @@ export default function ExploreScreen() {
     }
 
     if (filterMode === 'trending') {
-      // Sort by rating descending (highest rated first, e.g. 4.9, 4.8, 4.7...)
-      list.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
+      list.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
     } else if (filterMode === 'popular') {
-      // Sort by popularity (reviews count parsed as int descending)
       list.sort((a, b) => parseInt(b.reviews, 10) - parseInt(a.reviews, 10));
     }
 
     return list;
-  }, [activeAmenity, activePricePin, selectedFilters, filterMode]);
+  }, [liveExplorePlaces, activeAmenity, activePricePin, selectedFilters, filterMode]);
 
-  // Dynamic pins on the map: changes when user filters or selects amenity
+  // Dynamic pins on the map: strictly from live backend salons
   const displayedPins = useMemo(() => {
     if (activeAmenity) {
-      return EXPLORE_PLACES.filter((place) => place.amenities.includes(activeAmenity));
+      return liveExplorePlaces.filter((place) => place.amenities.includes(activeAmenity));
     }
     if (selectedFilters.length > 0) {
-      return EXPLORE_PLACES.filter((place) =>
+      return liveExplorePlaces.filter((place) =>
         selectedFilters.some((filter) => place.amenities.includes(filter))
       );
     }
     if (activePricePin) {
-      return EXPLORE_PLACES.filter((place) => place.pinPrice === activePricePin);
+      return liveExplorePlaces.filter((place) => place.pinPrice === activePricePin);
     }
     if (filterMode === 'trending') {
-      return [...EXPLORE_PLACES]
-        .sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating))
+      return [...liveExplorePlaces]
+        .sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0))
         .slice(0, 5);
     }
     if (filterMode === 'popular') {
-      return [...EXPLORE_PLACES]
+      return [...liveExplorePlaces]
         .sort((a, b) => parseInt(b.reviews, 10) - parseInt(a.reviews, 10))
         .slice(0, 5);
     }
-    // Default view: show core places
-    return [
-      EXPLORE_PLACES[0], // Luminious Lux
-      EXPLORE_PLACES[1], // Green Vail
-      EXPLORE_PLACES[2], // Aesthetic Flow
-    ];
-  }, [activeAmenity, selectedFilters, activePricePin, filterMode]);
+    return liveExplorePlaces.slice(0, 6);
+  }, [liveExplorePlaces, activeAmenity, selectedFilters, activePricePin, filterMode]);
 
   // Check if any filter is active
   const hasActiveFilter = Boolean(activeAmenity || activePricePin || selectedFilters.length > 0 || hasAppliedFilters || filterMode);
@@ -1191,7 +1213,7 @@ export default function ExploreScreen() {
         }}
         hasAppliedFilters={hasAppliedFilters || hasActiveFilter}
         onReset={handleResetFilters}
-        items={MOCK_SALONS}
+        items={liveSalons}
       />
     </View>
   );

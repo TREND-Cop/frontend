@@ -41,7 +41,8 @@ import { bookingStore } from '../../utils/bookingStore';
 import { shareStore } from '../../utils/shareStore';
 import { useSkeletonCadence } from '../../hooks/useSkeletonCadence';
 import { TextSkeleton } from '../../components/ui/TextSkeleton';
-import { useLiveCatalog } from '../../hooks/useLiveCatalog';
+import { useLiveCatalog, formatNaira, formatDuration } from '../../hooks/useLiveCatalog';
+import { trendApi } from '../../api/trendApi';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -177,15 +178,16 @@ export type SalonCategory = (typeof SALON_CATEGORIES)[number];
 export interface SalonServiceItem {
   id: string;
   name: string;
-  category: SalonCategory;
+  category: string;
   price: string;
   numericPrice: number;
-  originalPrice: string;
+  originalPrice?: string;
   duration: string;
   rating: string;
   discountBadge?: string;
   discountTimer?: string;
   image: any;
+  images?: string[];
 }
 
 const DEFAULT_SALON_SERVICES: Record<string, SalonServiceItem[]> = {
@@ -475,53 +477,128 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
   const insets = useSafeAreaInsets();
   const { isSkeletonLoading } = useSkeletonCadence();
 
-  const resolvedId = (salonId || params.id || 'salon2') as string;
-  const isMockSalonId = /^salon\d+$/i.test(resolvedId);
+  const resolvedId = (salonId || params.id || '') as string;
   const { salons: liveSalons, services: liveBackendServices } = useLiveCatalog(
-    isMockSalonId ? undefined : { business_id: resolvedId }
+    resolvedId ? { business_id: resolvedId } : undefined
   );
+  const [liveBusiness, setLiveBusiness] = useState<any | null>(null);
 
-  // Resolve Salon info dynamically from live backend or MOCK_SALONS fallback
+  React.useEffect(() => {
+    let active = true;
+    if (!resolvedId) return;
+    trendApi.businesses
+      .getById(resolvedId)
+      .then((res) => {
+        if (active && res.ok && res.data) {
+          setLiveBusiness(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [resolvedId]);
+
+  // Resolve Salon info strictly from live backend (zero MOCK_SALONS)
   const salon: SalonItem = useMemo(() => {
     const liveMatch = liveSalons.find((s) => s.id === resolvedId);
-    if (liveMatch) return liveMatch;
-    const found = MOCK_SALONS.find(
-      (s) => s.id === resolvedId || (params.name && s.name.toLowerCase() === (params.name as string).toLowerCase())
-    );
-    if (found) {
-      if (params.name && typeof params.name === 'string') {
-        return { ...found, name: params.name };
-      }
-      return found;
+    if (liveBusiness) {
+      const bizServices: any[] = Array.isArray(liveBusiness.services) ? liveBusiness.services : [];
+      const prices = bizServices.map((s) => Number(s.price || 0)).filter((p) => p > 0);
+      const minP = prices.length ? Math.min(...prices) : 0;
+      const maxP = prices.length ? Math.max(...prices) : minP;
+      const location =
+        [liveBusiness.address, liveBusiness.city].filter(Boolean).join(', ') ||
+        (params.location as string) ||
+        'Nigeria';
+      const gallery: string[] = Array.isArray(liveBusiness.gallery) ? liveBusiness.gallery : [];
+      return {
+        id: String(liveBusiness.id || resolvedId),
+        ownerId: liveBusiness.owner_id ? String(liveBusiness.owner_id) : liveMatch?.ownerId,
+        name: liveBusiness.name || (params.name as string) || 'TREND Salon',
+        rating: liveBusiness.average_rating != null ? Number(liveBusiness.average_rating) : 0,
+        reviews: Number(liveBusiness.reviews_count || 0),
+        distance: liveBusiness.city || '',
+        numericDistance: 0,
+        isOpen: liveBusiness.is_open !== false,
+        location,
+        time: liveMatch?.time || 'See hours',
+        workDays: liveMatch?.workDays || 'See schedule',
+        workTime: liveMatch?.workTime || 'See hours',
+        priceFrom: formatNaira(minP),
+        priceTo: formatNaira(maxP),
+        numericMinPrice: minP,
+        numericMaxPrice: maxP,
+        promoText: bizServices[0]?.name ? String(bizServices[0].name).toUpperCase() : '',
+        isVerified: Boolean(liveBusiness.verified_badge),
+        amenities: Array.isArray(liveBusiness.amenities) ? liveBusiness.amenities : [],
+        images: gallery,
+      };
     }
+    if (liveMatch) return liveMatch;
     return {
       id: resolvedId,
-      name: (params.name as string) || 'Luminous Lux',
-      rating: 4.1,
-      reviews: 148,
-      distance: '2.89km',
-      numericDistance: 2.89,
+      name: (params.name as string) || 'TREND Salon',
+      rating: 0,
+      reviews: 0,
+      distance: '',
+      numericDistance: 0,
       isOpen: true,
-      location: '11 Gani Street, NNPC Tower Asokoro, Abuja.',
-      time: '8am - 12am',
-      priceFrom: '₦27,000',
-      priceTo: '₦41,00',
-      numericMinPrice: 27000,
-      numericMaxPrice: 41000,
-      promoText: 'PEDICURE TREATMENT',
-      isVerified: true,
+      location: (params.location as string) || '',
+      time: '',
+      workDays: '',
+      priceFrom: '',
+      priceTo: '',
+      numericMinPrice: 0,
+      numericMaxPrice: 0,
+      promoText: '',
+      isVerified: false,
       images: [],
     };
-  }, [resolvedId, params, liveSalons]);
+  }, [resolvedId, params, liveSalons, liveBusiness]);
 
-  const [activeCategory, setActiveCategory] = useState<SalonCategory>('Hair Cut');
+  const [activeCategory, setActiveCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSortModalOpen, setIsSortModalOpen] = useState(false);
   const categoryTabsScrollRef = useRef<ScrollView>(null);
   const categoryLayouts = useRef<{ [key: string]: { x: number; width: number } }>({});
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
-  const handleCategorySelect = (cat: SalonCategory) => {
+  const liveMappedServices: SalonServiceItem[] = useMemo(() => {
+    const sourceRows: any[] =
+      liveBusiness && Array.isArray(liveBusiness.services) && liveBusiness.services.length > 0
+        ? liveBusiness.services
+        : liveBackendServices;
+    return sourceRows
+      .filter((s) => String(s.kind || 'service').toLowerCase() !== 'package')
+      .map((s) => {
+        const imgs: string[] = Array.isArray(s.images) ? s.images.filter(Boolean) : [];
+        return {
+          id: String(s.id),
+          name: String(s.name || 'Service'),
+          category: String(s.category || 'General'),
+          price: formatNaira(Number(s.price || 0)),
+          numericPrice: Number(s.price || 0),
+          duration: formatDuration(Number(s.duration || 60)),
+          rating: s.rating != null ? String(s.rating) : 'New',
+          image: imgs[0] || salon.images?.[0] || null,
+          images: imgs,
+        };
+      });
+  }, [liveBusiness, liveBackendServices, salon.images]);
+
+  const dynamicCategories = useMemo<string[]>(() => {
+    const cats = Array.from(new Set(liveMappedServices.map((s) => s.category).filter(Boolean)));
+    return cats.length > 1 ? ['All', ...cats] : cats.length === 1 ? cats : ['All'];
+  }, [liveMappedServices]);
+
+  React.useEffect(() => {
+    if (!dynamicCategories.includes(activeCategory)) {
+      setActiveCategory(dynamicCategories[0] || 'All');
+    }
+  }, [dynamicCategories, activeCategory]);
+
+  const handleCategorySelect = (cat: string) => {
     if (cat === activeCategory) return;
     setSearchQuery('');
     setActiveCategory(cat);
@@ -556,21 +633,19 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
           );
         },
         onPanResponderRelease: (_evt, gestureState) => {
-          const currentIndex = SALON_CATEGORIES.indexOf(activeCategory);
+          const currentIndex = dynamicCategories.indexOf(activeCategory);
           if (gestureState.dx < -50) {
-            // Swiped Left -> Advance to next category
-            if (currentIndex < SALON_CATEGORIES.length - 1) {
-              handleCategorySelect(SALON_CATEGORIES[currentIndex + 1]);
+            if (currentIndex < dynamicCategories.length - 1) {
+              handleCategorySelect(dynamicCategories[currentIndex + 1]);
             }
           } else if (gestureState.dx > 50) {
-            // Swiped Right -> Go back to previous category
             if (currentIndex > 0) {
-              handleCategorySelect(SALON_CATEGORIES[currentIndex - 1]);
+              handleCategorySelect(dynamicCategories[currentIndex - 1]);
             }
           }
         },
       }),
-    [activeCategory]
+    [activeCategory, dynamicCategories]
   );
   const [sortFilters, setSortFilters] = useState<SalonSortFilterState>({
     rating: 0,
@@ -580,8 +655,15 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
     duration: '',
   });
 
-  // Dynamic gallery overlay label matching Figma: "6+" on Hair Cut, "10+" on Pedicure/Facial/Manicure
-  const galleryOverlayBadge = activeCategory === 'Hair Cut' ? '6+' : '10+';
+  const realGalleryPhotos: string[] = useMemo(() => {
+    if (liveBusiness && Array.isArray(liveBusiness.gallery) && liveBusiness.gallery.length > 0) {
+      return liveBusiness.gallery;
+    }
+    return (salon.images || []).filter(Boolean);
+  }, [liveBusiness, salon.images]);
+
+  const galleryOverlayBadge =
+    realGalleryPhotos.length > 6 ? `${realGalleryPhotos.length - 5}+` : '';
 
   // Track how many times user has used the filter page for filtering
   const [filterUsageCount, setFilterUsageCount] = useState<number>(0);
@@ -612,46 +694,13 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
     return totalMin;
   };
 
-  const liveMappedServices: SalonServiceItem[] = useMemo(() => {
-    if (liveBackendServices.length === 0) return [];
-    return liveBackendServices.map((s) => ({
-      id: s.id,
-      name: s.name,
-      category: activeCategory,
-      price: `₦${Math.round(Number(s.price || 0)).toLocaleString()}.00`,
-      numericPrice: Number(s.price || 0),
-      originalPrice: `₦${Math.round(Number(s.price || 0)).toLocaleString()}`,
-      duration: s.duration >= 60 ? `${Math.round(s.duration / 60)}hr` : `${s.duration} min`,
-      rating: String(s.rating || '4.8'),
-      image: s.images[0] || require('../../../assets/images/profile/men_braids.jpg'),
-    }));
-  }, [liveBackendServices, activeCategory]);
-
-  const categoryServices = useMemo(() => {
-    if (liveMappedServices.length > 0) return liveMappedServices;
-    const rawServices = DEFAULT_SALON_SERVICES[resolvedId] || DEFAULT_SALON_SERVICES['salon2'];
-    return rawServices.filter((s) => (searchQuery.trim() ? true : s.category === activeCategory));
-  }, [resolvedId, activeCategory, searchQuery, liveMappedServices]);
-
   const servicesList = useMemo(() => {
-    const rawServices =
-      liveMappedServices.length > 0
-        ? liveMappedServices
-        : DEFAULT_SALON_SERVICES[resolvedId] || DEFAULT_SALON_SERVICES['salon2'];
-    const all =
-      liveMappedServices.length > 0
-        ? rawServices
-        : rawServices.map((s) => ({
-            ...s,
-            id: resolvedId === 'salon2' ? s.id : `${resolvedId}_${s.id}`,
-          }));
-    return all.filter((s) => {
+    return liveMappedServices.filter((s) => {
       // Search query filter
       if (searchQuery.trim()) {
         const matchesQuery = s.name.toLowerCase().includes(searchQuery.trim().toLowerCase());
         if (!matchesQuery) return false;
-      } else {
-        // Category filter
+      } else if (activeCategory !== 'All') {
         if (s.category !== activeCategory) return false;
       }
 
@@ -666,7 +715,8 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
       }
 
       // Rating filter
-      if (sortFilters.rating > 0 && parseFloat(s.rating) < sortFilters.rating) {
+      const parsedRating = parseFloat(s.rating);
+      if (sortFilters.rating > 0 && (!isNaN(parsedRating) ? parsedRating < sortFilters.rating : true)) {
         return false;
       }
 
@@ -680,14 +730,13 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
         const filterMinutes = parseDurationToMinutes(sortFilters.duration);
         const itemMinutes = parseDurationToMinutes(s.duration);
         if (filterMinutes > 0 && itemMinutes > 0) {
-          // Allow items that fit within or around selected duration (+15 min tolerance)
           if (itemMinutes > filterMinutes + 15) return false;
         }
       }
 
       return true;
     });
-  }, [resolvedId, activeCategory, searchQuery, sortFilters, liveMappedServices]);
+  }, [activeCategory, searchQuery, sortFilters, liveMappedServices]);
 
   const handleShare = () => {
     shareStore.openShare({
@@ -731,6 +780,9 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
         category: service.category,
         salonName: salon.name,
         salonId: salon.id,
+        location: salon.location,
+        image: typeof service.image === 'string' ? service.image : '',
+        images: JSON.stringify(service.images || []),
       },
     } as any);
   };
@@ -769,61 +821,64 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 40 + insets.bottom }]}
       >
-        {/* ─── 3x2 Top Gallery Grid (Figma: 112x112, radius: 24px, 6+/10+ dynamic overlay) ─ */}
-        <View style={styles.galleryGrid}>
-          {[
-            SALON_GALLERY_IMAGES.slice(0, 3),
-            SALON_GALLERY_IMAGES.slice(3, 6),
-          ].map((rowImages, rowIndex) => (
-            <View key={rowIndex} style={styles.galleryRow}>
-              {rowImages.map((img, colIndex) => {
-                const idx = rowIndex * 3 + colIndex;
-                const isLast = idx === 5;
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    style={styles.galleryCell}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      if (isLast) {
-                        safeRouter.push({
-                          pathname: '/salon/gallery',
-                          params: { salonId: salon.id, name: salon.name },
-                        } as any);
-                      } else {
-                        const topGalleryItems = [
-                          { image: SALON_GALLERY_IMAGES[0], title: `${salon.name} Sign`, price: salon.priceFrom || '₦12,500', duration: '1hr', rating: '4.8' },
-                          { image: SALON_GALLERY_IMAGES[1], title: 'Classic Men Haircut', price: '₦8,500', duration: '45min', rating: '4.9' },
-                          { image: SALON_GALLERY_IMAGES[2], title: 'Beard Trim & Shave', price: '₦5,000', duration: '30min', rating: '4.7' },
-                          { image: SALON_GALLERY_IMAGES[3], title: 'Salon Stations & Mirrors', price: '₦16,000', duration: '1hr 15min', rating: '4.6' },
-                          { image: SALON_GALLERY_IMAGES[4], title: 'Gentleman Grooming', price: '₦12,000', duration: '50min', rating: '4.8' },
-                          { image: SALON_GALLERY_IMAGES[5], title: 'Facial Treatment', price: '₦18,000', duration: '1hr', rating: '4.9' },
-                        ];
-                        previewStore.setPreviewImages(
-                          SALON_GALLERY_IMAGES,
-                          salon.name,
-                          topGalleryItems,
-                          idx
-                        );
-                        safeRouter.push({
-                          pathname: '/professional/gallery-preview',
-                          params: { index: idx, initialIndex: idx, source: 'salon', title: salon.name },
-                        } as any);
-                      }
-                    }}
-                  >
-                    <SafeImage source={img} style={styles.galleryImage} resizeMode="cover" />
-                    {isLast && (
-                      <View style={styles.galleryOverlay}>
-                        <Text style={styles.galleryOverlayText}>{galleryOverlayBadge}</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+        {/* ─── Real Salon Top Gallery Grid (100% Real BO / Service Photos ONLY) ─── */}
+        {realGalleryPhotos.length > 0 && (
+          <View style={styles.galleryGrid}>
+            {[
+              realGalleryPhotos.slice(0, 3),
+              realGalleryPhotos.slice(3, 6),
+            ]
+              .filter((row) => row.length > 0)
+              .map((rowImages, rowIndex) => (
+                <View key={rowIndex} style={[styles.galleryRow, { justifyContent: 'flex-start', gap: 10 }]}>
+                  {rowImages.map((imgUrl, colIndex) => {
+                    const idx = rowIndex * 3 + colIndex;
+                    const isLast = idx === 5 && realGalleryPhotos.length > 6;
+                    return (
+                      <TouchableOpacity
+                        key={`${imgUrl}-${idx}`}
+                        style={styles.galleryCell}
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          if (isLast) {
+                            safeRouter.push({
+                              pathname: '/salon/gallery',
+                              params: { salonId: salon.id, name: salon.name },
+                            } as any);
+                          } else {
+                            const topGalleryItems = realGalleryPhotos.map((u, i) => ({
+                              image: u,
+                              title: `${salon.name} • Photo ${i + 1}`,
+                              price: salon.priceFrom || '',
+                              duration: '',
+                              rating: salon.rating ? salon.rating.toFixed(1) : 'New',
+                            }));
+                            previewStore.setPreviewImages(
+                              realGalleryPhotos,
+                              salon.name,
+                              topGalleryItems,
+                              idx
+                            );
+                            safeRouter.push({
+                              pathname: '/professional/gallery-preview',
+                              params: { index: idx, initialIndex: idx, source: 'salon', title: salon.name },
+                            } as any);
+                          }
+                        }}
+                      >
+                        <SafeImage source={{ uri: imgUrl }} style={styles.galleryImage} resizeMode="cover" />
+                        {isLast && galleryOverlayBadge ? (
+                          <View style={styles.galleryOverlay}>
+                            <Text style={styles.galleryOverlayText}>{galleryOverlayBadge}</Text>
+                          </View>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))}
+          </View>
+        )}
 
         {/* ─── Basic Salon Display Information (Figma: gap: 24px) ────────── */}
         <View style={styles.salonInfoSection}>
@@ -945,12 +1000,12 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
 
         {/* ─── Category Tabs & Search (Figma: tab nav and search) ─────────── */}
         <View style={styles.navAndSearchSection}>
-          {/* Salon Service Category Tabs (Stretched to extreme ends of screen) */}
+          {/* Salon Service Category Tabs (Derived dynamically from BO's real services) */}
           <View style={styles.categoryTabsContainer}>
-            {SALON_CATEGORIES.map((cat, idx) => {
+            {dynamicCategories.map((cat, idx) => {
               const isActive = activeCategory === cat;
               const isFirst = idx === 0;
-              const isLast = idx === SALON_CATEGORIES.length - 1;
+              const isLast = idx === dynamicCategories.length - 1;
               return (
                 <TouchableOpacity
                   key={cat}
@@ -1118,7 +1173,7 @@ export const SalonDetailScreen = ({ salonId }: { salonId?: string }) => {
           }
         }}
         currentFilters={sortFilters}
-        availableItems={categoryServices}
+        availableItems={liveMappedServices}
       />
     </SafeAreaView>
   );

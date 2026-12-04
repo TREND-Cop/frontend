@@ -114,6 +114,10 @@ interface ServiceFormSlice {
   category: SelectedCategory | null;
   name: string;
   description: string;
+  serviceTimeDetails: string;
+  maintenance: string;
+  audience: string;
+  styleTypes: string;
   discount: number | null;
   discountRaw: string;
   gender: string;
@@ -157,6 +161,10 @@ export const EditServiceScreen: React.FC = () => {
       category: draft.category,
       name: draft.name,
       description: draft.description,
+      serviceTimeDetails: draft.serviceTimeDetails || '',
+      maintenance: draft.maintenance || '',
+      audience: draft.audience || '',
+      styleTypes: draft.styleTypes || '',
       discount: draft.discount,
       discountRaw: draft.discountRaw,
       gender: draft.gender,
@@ -773,6 +781,55 @@ export const EditServiceScreen: React.FC = () => {
                 accessibilityLabel="Service description"
               />
             </View>
+          </View>
+
+          {/* ── 4b. Style & Service Details (Optional) ── */}
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Service / Cut Time Breakdown (Optional)</Text>
+            <TextInput
+              style={styles.textInputField}
+              placeholder="E.g. 1hr Standard, 1hr 30min Full"
+              placeholderTextColor="rgba(192, 192, 204, 0.96)"
+              value={workingCopy.serviceTimeDetails}
+              onChangeText={(text) => handleUpdateField('serviceTimeDetails', text)}
+              accessibilityLabel="Service time breakdown"
+            />
+          </View>
+
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Maintenance (Optional)</Text>
+            <TextInput
+              style={styles.textInputField}
+              placeholder="E.g. Every 2-4 weeks before refresh"
+              placeholderTextColor="rgba(192, 192, 204, 0.96)"
+              value={workingCopy.maintenance}
+              onChangeText={(text) => handleUpdateField('maintenance', text)}
+              accessibilityLabel="Maintenance"
+            />
+          </View>
+
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Who is this style for? (Optional)</Text>
+            <TextInput
+              style={styles.textInputField}
+              placeholder="E.g. Men, Women, Teens & Kids"
+              placeholderTextColor="rgba(192, 192, 204, 0.96)"
+              value={workingCopy.audience}
+              onChangeText={(text) => handleUpdateField('audience', text)}
+              accessibilityLabel="Who is this style for"
+            />
+          </View>
+
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Style Types / Variations (Optional)</Text>
+            <TextInput
+              style={styles.textInputField}
+              placeholder="E.g. Short, Medium, Long or custom variations"
+              placeholderTextColor="rgba(192, 192, 204, 0.96)"
+              value={workingCopy.styleTypes}
+              onChangeText={(text) => handleUpdateField('styleTypes', text)}
+              accessibilityLabel="Style types"
+            />
           </View>
 
           {/* ── 5. Discounts ⓘ ── */}

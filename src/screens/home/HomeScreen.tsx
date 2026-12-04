@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   View, 
   Text, 
@@ -230,9 +230,78 @@ export const HomeScreen = () => {
   // Android Native Back Button Guard for Home:
   // - Prompts user with in-built Exit Confirmation Dialog; NEVER pops back to login/signup/onboarding!
   useNativeBackExitGuard();
-  const { feedCards: liveFeedCards } = useLiveCatalog();
-  const trendingFeedData =
-    liveFeedCards.length > 0 ? [...liveFeedCards, ...TRENDING_DATA] : TRENDING_DATA;
+  const { feedCards: liveFeedCards, salons: liveSalons, isLoading: isCatalogLoading } = useLiveCatalog();
+
+  const trendingFeedData = liveFeedCards;
+
+  const popularMenFeed = useMemo(
+    () =>
+      liveFeedCards.filter((c) => {
+        const hay = `${c.category} ${c.title} ${c.audience}`.toLowerCase();
+        return (
+          hay.includes('men') ||
+          hay.includes('male') ||
+          hay.includes('barber') ||
+          hay.includes('fade') ||
+          hay.includes('shave') ||
+          hay.includes('beard') ||
+          hay.includes('hair cut') ||
+          hay.includes('haircut')
+        );
+      }),
+    [liveFeedCards]
+  );
+
+  const bodyWellnessFeed = useMemo(
+    () =>
+      liveFeedCards.filter((c) => {
+        const hay = `${c.category} ${c.title}`.toLowerCase();
+        return (
+          hay.includes('massage') ||
+          hay.includes('spa') ||
+          hay.includes('facial') ||
+          hay.includes('skin') ||
+          hay.includes('body') ||
+          hay.includes('scrub') ||
+          hay.includes('therapy')
+        );
+      }),
+    [liveFeedCards]
+  );
+
+  const ladiesFeed = useMemo(
+    () =>
+      liveFeedCards.filter((c) => {
+        const hay = `${c.category} ${c.title} ${c.audience}`.toLowerCase();
+        return (
+          hay.includes('women') ||
+          hay.includes('female') ||
+          hay.includes('lady') ||
+          hay.includes('braid') ||
+          hay.includes('nail') ||
+          hay.includes('manicure') ||
+          hay.includes('pedicure') ||
+          hay.includes('makeup') ||
+          hay.includes('lash') ||
+          hay.includes('wig')
+        );
+      }),
+    [liveFeedCards]
+  );
+
+  const rankedSalonsFeed = useMemo(
+    () =>
+      liveSalons.slice(0, 6).map((s, idx) => ({
+        id: s.id,
+        rank: idx + 1,
+        title: s.name,
+        categories: (s.categories || []).join(' • ') || 'Beauty & Grooming',
+        rating: s.rating || 0,
+        location: s.location,
+        image: s.images?.[0] || '',
+      })),
+    [liveSalons]
+  );
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = e.nativeEvent.contentOffset.x;
@@ -297,16 +366,21 @@ export const HomeScreen = () => {
       else serviceCategory = 'Service';
     }
 
-    const salonName = item.providerLocation
-      ? `${title} Studio`
-      : (item.location ? `${item.location} Salon` : 'Luminous Lux');
-    const location = item.providerLocation || item.location || 'Jabi, Abuja';
+    const salonName = item.salonName || item.business_name || 'TREND Salon';
+    const salonId = item.businessId || item.business_id || '';
+    const location = item.providerLocation || item.location || '';
+    const itemImages: string[] = Array.isArray(item.images)
+      ? item.images
+      : typeof item.image === 'string' && item.image
+        ? [item.image]
+        : [];
 
     // Seed booking context
     bookingStore.setServiceName(title);
-    bookingStore.setServiceId(item.id || 'srv_1');
+    bookingStore.setServiceId(item.serviceId || item.id || '');
     bookingStore.setBasePrice(numPrice);
     bookingStore.setSalonName(salonName);
+    if (salonId) bookingStore.setSalonId(salonId);
     bookingStore.setRating(rating);
     bookingStore.setDuration(item.duration || '1hr');
 
@@ -314,8 +388,8 @@ export const HomeScreen = () => {
     safeRouter.push({
       pathname: '/professional/style-details',
       params: {
-        id: item.id || 'srv_1',
-        serviceId: item.id || 'srv_1',
+        id: item.serviceId || item.id || '',
+        serviceId: item.serviceId || item.id || '',
         name: title,
         title: title,
         serviceName: title,
@@ -325,7 +399,10 @@ export const HomeScreen = () => {
         duration: item.duration || '1hr',
         category: serviceCategory,
         salonName: salonName,
+        salonId: salonId,
         location: location,
+        image: itemImages[0] || '',
+        images: JSON.stringify(itemImages),
       },
     } as any);
   };
@@ -556,314 +633,128 @@ export const HomeScreen = () => {
           <ServiceCategoryGrid category={selectedCategory} />
         </View>
 
-        {/* FEEDS */}
-        <HorizontalCardList
-          title="Now Trending"
-          icon="fire"
-          cardGap={37}
-          data={trendingFeedData}
-          onItemPress={handleServiceCardPress}
-        />
-
-        <HorizontalCardList
-          title="Popular Amongst Men"
-          subtitle="Join the groove with others"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/popular-men')}
-          cardGap={32}
-          data={POPULAR_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        <PagedCardCarousel
-          title="Try Something New"
-          subtitle="Experience Other Services"
-          data={MORE_TO_SEE_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        <PromoBanner 
-          image={require('../../../assets/images/banner/promo_salon.png')}
-          title={"Get quality\ncustomer services"}
-          buttonText="Review"
-          onPress={() => safeRouter.push('/home/category')}
-        />
-
-        {/* Havana */}
-        <HorizontalCardList
-          title="Havana"
-          subtitle="Block stress points around your body"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/see-all/havana-body-work')}
-          cardGap={32}
-          data={BODY_WORK_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        {/* Video Thumbnail */}
-        <View style={styles.videoSectionContainer}>
-          <SectionHeader title="Body Improvement Therapy" />
-          <VideoCard
-            title="Experience advanced body improvement therapy"
-            duration="00:10"
-            thumbnailUrl={require('../../../assets/images/custom/body_therapy_video_frame.jpg')}
-            videoSource={require('../../../assets/videos/generate_a_sec_video_on_beau.mp4')}
-            onPress={() => {
-              previewStore.setVideoThumbnails(
-                require('../../../assets/images/custom/body_therapy_video_frame.jpg'),
-                undefined,
-                require('../../../assets/videos/generate_a_sec_video_on_beau.mp4')
-              );
-              safeRouter.push({
-                pathname: '/video',
-                params: {
-                  title: 'Body Improvement Therapy',
-                  serviceName: 'Full Body Therapy Treatment',
-                  price: '₦45,000',
-                  duration: '00:10',
-                  rating: '4.8',
-                  salonName: 'Body Improvement Therapy',
-                },
-              } as any);
+        {/* FEEDS — 100% Real Backend Data Only (empty sections auto-hide) */}
+        {trendingFeedData.length === 0 && !isCatalogLoading ? (
+          <View
+            style={{
+              marginHorizontal: 16,
+              marginTop: 12,
+              marginBottom: 24,
+              padding: 24,
+              borderRadius: 20,
+              backgroundColor: '#F7F7F9',
+              borderWidth: 1,
+              borderColor: 'rgba(0, 8, 20, 0.08)',
+              alignItems: 'center',
+              gap: 8,
             }}
-            onBookNowPress={() => {
-              safeRouter.push({
-                pathname: '/professional/style-details',
-                params: {
-                  title: 'Full Body Therapy Treatment',
-                  name: 'Full Body Therapy Treatment',
-                  price: '₦45,000',
-                  duration: '2hr',
-                  rating: '4.8',
-                  salonName: 'Body Improvement Therapy',
-                },
-              } as any);
-            }}
-          />
-        </View>
-
-        {/* Weekends Specials */}
-        <View>
-          <SectionHeader 
-            title="⚡ Weekends Specials" 
-            subtitle="Relaxing spots for the weekends"
-            titleColor="#F59E0B"
-            rightElement={<Text style={{ color: theme.colors.dangerVibrant, fontWeight: '500' }}>1:20:01</Text>}
-          />
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false} 
-            scrollEventThrottle={16}
-            nestedScrollEnabled={true}
-            removeClippedSubviews={Platform.OS !== 'web'}
-            overScrollMode="never"
-            contentContainerStyle={{ paddingRight: 16, gap: 24, paddingBottom: 24 }}
-            snapToInterval={263} // 239 width + 24 gap
-            decelerationRate="fast"
           >
-            {WEEKEND_SPECIALS_DATA.map((item) => (
-              <DiscountServiceCard
-                key={item.id}
-                title={item.title}
-                price={item.price}
-                originalPrice={item.originalPrice}
-                rating={item.rating}
-                image={item.image}
-                onPress={() => handleServiceCardPress(item)}
-              />
-            ))}
-          </ScrollView>
-        </View>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: '#000814', textAlign: 'center' }}>
+              Salons &amp; services are going live
+            </Text>
+            <Text style={{ fontSize: 14, color: 'rgba(96, 96, 102, 0.96)', textAlign: 'center', lineHeight: 20 }}>
+              New verified salons and beauty professionals on TREND will appear right here as soon as they publish services.
+            </Text>
+          </View>
+        ) : null}
 
-        <PromoBanner 
-          image={require('../../../assets/images/banner/promo_salon.png')}
-          title={"Get quality\ncustomer services"}
-          buttonText="Review"
-          onPress={() => safeRouter.push('/home/category')}
-        />
+        {trendingFeedData.length > 0 && (
+          <HorizontalCardList
+            title="Now Trending"
+            icon="fire"
+            cardGap={37}
+            data={trendingFeedData}
+            onItemPress={handleServiceCardPress}
+          />
+        )}
 
-        {/* Hair Removal Treatments */}
-        <View>
-          <SectionHeader 
-            title="Hair Removal Treatments" 
-            subtitle="Best in getting rid of unwanted hairs"
+        {popularMenFeed.length > 0 && (
+          <HorizontalCardList
+            title="Popular Amongst Men"
+            subtitle="Join the groove with others"
             showSeeAll={true}
-            onSeeAllPress={() => safeRouter.push('/see-all/hair-removal')}
+            onSeeAllPress={() => safeRouter.push('/popular-men')}
+            cardGap={32}
+            data={popularMenFeed}
+            onItemPress={handleServiceCardPress}
           />
-          <View style={styles.tagsContainer}>
-            {HAIR_REMOVAL_DATA.map((item) => (
-              <CompactServiceCard
-                key={item.id}
-                title={item.title}
-                price={item.price}
-                location={item.location}
-                rating={item.rating}
-                gender={item.gender}
-                image={item.image}
-                onPress={() => handleServiceCardPress(item)}
-              />
-            ))}
-          </View>
-        </View>
+        )}
 
-        {/* Body Treatment */}
-        <View>
-          <SectionHeader 
-            title="Body Treatment" 
-            subtitle="Treatments to make you look young again"
+        {trendingFeedData.length > 2 && (
+          <PagedCardCarousel
+            title="Try Something New"
+            subtitle="Experience Other Services"
+            data={trendingFeedData}
+            onItemPress={handleServiceCardPress}
           />
-          <View style={styles.tagsContainer}>
-            {BODY_TREATMENT_DATA.map((item) => (
-              <CompactServiceCard
-                key={item.id}
-                title={item.title}
-                price={item.price}
-                location={item.location}
-                rating={item.rating}
-                gender={item.gender}
-                image={item.image}
-                onPress={() => handleServiceCardPress(item)}
-              />
-            ))}
-          </View>
-        </View>
+        )}
 
-        {/* Top Rated Places */}
-        <View>
-          <SectionHeader 
-            title="Top 5 Rated Places Near You" 
-            subtitle="See top rated places loved by people in your area"
-          />
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false} 
-            scrollEventThrottle={16}
-            nestedScrollEnabled={true}
-            removeClippedSubviews={Platform.OS !== 'web'}
-            overScrollMode="never"
-            contentContainerStyle={{ paddingRight: 16, paddingBottom: 24 }}
-            snapToInterval={Math.min(screenWidth - 48, 420) + 24}
-            decelerationRate="fast"
-          >
-            {chunkData(TOP_RATED_DATA, 2).map((columnItems, columnIndex) => (
-              <View key={columnIndex} style={{ marginRight: 24, gap: 32 }}>
-                {columnItems.map((item: any) => (
-                  <RankedPlaceCard
-                    key={item.id}
-                    rank={item.rank}
-                    title={item.title}
-                    categories={item.categories}
-                    rating={item.rating}
-                    location={item.location}
-                    image={item.image}
-                    onPress={() => handleRankedPlacePress(item)}
-                  />
-                ))}
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Second Promo Banner */}
         <PromoBanner 
           image={require('../../../assets/images/banner/promo_salon.png')}
           title={"Get quality\ncustomer services"}
-          buttonText="Review"
+          buttonText="Explore"
           onPress={() => safeRouter.push('/home/category')}
         />
 
+        {bodyWellnessFeed.length > 0 && (
+          <HorizontalCardList
+            title="Body & Wellness"
+            subtitle="Spa, skincare & relaxation treatments"
+            showSeeAll={true}
+            onSeeAllPress={() => safeRouter.push('/home/category')}
+            cardGap={32}
+            data={bodyWellnessFeed}
+            onItemPress={handleServiceCardPress}
+          />
+        )}
 
-
-        {/* Special For The Ladies */}
-        <HorizontalCardList 
-          title="Special For The Ladies" 
-          subtitle="Top choices services for the women"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/see-all/special-ladies')}
-          data={SPECIAL_LADIES_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        {/* Service Professionals */}
-        <PagedCardCarousel
-          title="Service Professionals"
-          subtitle="Book professional service providing agents, available for work."
-          data={PROFESSIONALS_DATA}
-          itemGap={16}
-          renderItem={(item) => (
-            <ProfessionalCard
-              name={item.name}
-              experience={item.experience}
-              workplace={item.workplace}
-              rating={item.rating}
-              reviewsCount={item.reviewsCount}
-              isAvailable={item.isAvailable}
-              image={item.image}
-              onPress={() =>
-                safeRouter.push({
-                  pathname: `/professional/${item.id}`,
-                  params: {
-                    id: item.id,
-                    name: item.name,
-                    workplace: item.workplace,
-                    experience: item.experience,
-                    rating: item.rating.toString(),
-                    reviewsCount: item.reviewsCount,
-                    status: item.isAvailable ? 'available' : 'unavailable',
-                  },
-                } as any)
-              }
+        {rankedSalonsFeed.length > 0 && (
+          <View>
+            <SectionHeader 
+              title="Salons Near You" 
+              subtitle="Discover verified salons on TREND"
             />
-          )}
-        />
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false} 
+              scrollEventThrottle={16}
+              nestedScrollEnabled={true}
+              removeClippedSubviews={Platform.OS !== 'web'}
+              overScrollMode="never"
+              contentContainerStyle={{ paddingRight: 16, paddingBottom: 24 }}
+              snapToInterval={Math.min(screenWidth - 48, 420) + 24}
+              decelerationRate="fast"
+            >
+              {chunkData(rankedSalonsFeed, 2).map((columnItems, columnIndex) => (
+                <View key={columnIndex} style={{ marginRight: 24, gap: 32 }}>
+                  {columnItems.map((item: any) => (
+                    <RankedPlaceCard
+                      key={item.id}
+                      rank={item.rank}
+                      title={item.title}
+                      categories={item.categories}
+                      rating={item.rating}
+                      location={item.location}
+                      image={item.image}
+                      onPress={() => handleRankedPlacePress(item)}
+                    />
+                  ))}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
-        {/* Beauty Plus */}
-        <HorizontalCardList 
-          title="Beauty Plus" 
-          subtitle="Extra touches to make you look vibrant"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/see-all/beauty-plus')}
-          data={BEAUTY_PLUS_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        {/* Third Promo Banner */}
-        <PromoBanner 
-          image={require('../../../assets/images/banner/promo_salon.png')}
-          title={"Get quality\ncustomer services"}
-          buttonText="Review"
-          onPress={() => safeRouter.push('/home/category')}
-        />
-
-        {/* Non-Surgical Aesthetic */}
-        <HorizontalCardList 
-          title="Non-Surgical Aesthetic" 
-          subtitle="Surgery free services and still look natural"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/see-all/non-surgical')}
-          data={NON_SURGICAL_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        {/* Premium Ladies Looks */}
-        <HorizontalCardList 
-          title="Premium Ladies Looks" 
-          subtitle="Little improvements that looks like noting happend"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/see-all/premium-ladies')}
-          data={PREMIUM_LADIES_LOOKS_DATA}
-          onItemPress={handleServiceCardPress}
-        />
-
-        {/* Male Aesthetic */}
-        <HorizontalCardList 
-          title="Male Aesthetic" 
-          subtitle="Improvements for the gentlemen"
-          showSeeAll={true}
-          onSeeAllPress={() => safeRouter.push('/see-all/male-aesthetic')}
-          data={MALE_AESTHETIC_DATA}
-          onItemPress={handleServiceCardPress}
-        />
+        {ladiesFeed.length > 0 && (
+          <HorizontalCardList 
+            title="Special For The Ladies" 
+            subtitle="Top choices for women"
+            showSeeAll={true}
+            onSeeAllPress={() => safeRouter.push('/home/category')}
+            data={ladiesFeed}
+            onItemPress={handleServiceCardPress}
+          />
+        )}
 
         <View style={{ height: 20 }} /> 
       </View>

@@ -118,36 +118,41 @@ export const SpecialistSelectionScreen: React.FC<SpecialistSelectionScreenProps>
   const [selectedSpecialistIds, setSelectedSpecialistIds] = useState<string[]>([]);
   const [noteText, setNoteText] = useState<string>('');
   const [liveSpecialists, setLiveSpecialists] = useState<SpecialistItem[]>([]);
+  const [specialistsLoaded, setSpecialistsLoaded] = useState<boolean>(false);
 
-  // Fetch real salon staff from backend whenever booking a live backend service
+  // Fetch real salon staff from backend for the selected service
   const activeServiceId = (params?.serviceId as string) || bookingStore.getServiceId() || '';
+  const activeSalonName = (params?.salonName as string) || bookingStore.getSalonName() || 'Salon';
   useEffect(() => {
     let active = true;
-    const isMockSvc = !activeServiceId || /^(h|p|m|f|svc_mock)\d*$/i.test(activeServiceId);
-    if (isMockSvc) {
+    setSpecialistsLoaded(false);
+    if (!activeServiceId) {
       setLiveSpecialists([]);
+      setSpecialistsLoaded(true);
       return;
     }
     (async () => {
       try {
         const res = await trendApi.services.getSpecialists(activeServiceId);
-        if (!active || !res.ok || !res.data) return;
-        const rows = extractArray<any>(res.data, ['specialists', 'staff']);
-        if (rows.length > 0) {
+        if (!active) return;
+        if (res.ok && res.data) {
+          const rows = extractArray<any>(res.data, ['specialists', 'staff']);
           const mapped: SpecialistItem[] = rows.map((row: any) => ({
             id: String(row.id),
             name: String(row.name || 'Specialist'),
             role: String(row.title || 'Specialist'),
-            rating: row.rating !== null && row.rating !== undefined ? String(row.rating) : '5.0',
+            rating: row.rating !== null && row.rating !== undefined ? String(row.rating) : 'New',
             reviews: Number(row.reviews_count || 0),
-            image:
-              row.image ||
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&q=80',
+            image: row.image || '',
           }));
           setLiveSpecialists(mapped);
+        } else {
+          setLiveSpecialists([]);
         }
       } catch {
-        // Fallback to default specialists offline
+        if (active) setLiveSpecialists([]);
+      } finally {
+        if (active) setSpecialistsLoaded(true);
       }
     })();
     return () => {
@@ -155,7 +160,29 @@ export const SpecialistSelectionScreen: React.FC<SpecialistSelectionScreenProps>
     };
   }, [activeServiceId]);
 
-  const availableSpecialists = liveSpecialists.length > 0 ? liveSpecialists : SPECIALIST_LIST;
+  const anySpecialistFallback = useMemo<SpecialistItem[]>(
+    () => [
+      {
+        id: 'any_available',
+        name: 'Any Available Specialist',
+        role: `${activeSalonName} • Assigned on arrival`,
+        rating: 'New',
+        reviews: 0,
+        image: '',
+      },
+    ],
+    [activeSalonName]
+  );
+
+  const availableSpecialists =
+    liveSpecialists.length > 0 ? liveSpecialists : specialistsLoaded ? anySpecialistFallback : [];
+
+  // Auto-select "Any Available Specialist" when the salon has 0 added staff so customer can book smoothly
+  useEffect(() => {
+    if (specialistsLoaded && liveSpecialists.length === 0 && selectedSpecialistIds.length === 0) {
+      setSelectedSpecialistIds(['any_available']);
+    }
+  }, [specialistsLoaded, liveSpecialists.length, selectedSpecialistIds.length]);
 
   // When navigating to this screen fresh or starting a new booking, ensure it starts clean in empty state
   useFocusEffect(

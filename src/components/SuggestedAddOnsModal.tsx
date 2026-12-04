@@ -29,11 +29,21 @@ export interface SubStyleProduct {
   image: any;
 }
 
+export interface BackendAddonItem {
+  id: string;
+  name: string;
+  price: number;
+  duration?: number | string;
+  image?: any;
+}
+
 export interface SuggestedAddOnsModalProps {
   visible: boolean;
   basePrice: number;
   serviceId?: string;
   salonId?: string;
+  addons?: BackendAddonItem[];
+  serviceFallbackImage?: any;
   initialSelectedIds?: string[];
   initialStep?: 'list' | 'sub_styles';
   onClose: () => void;
@@ -70,6 +80,8 @@ export function SuggestedAddOnsModal({
   basePrice,
   serviceId,
   salonId,
+  addons,
+  serviceFallbackImage,
   initialSelectedIds = [],
   initialStep = 'list',
   onClose,
@@ -162,56 +174,31 @@ export function SuggestedAddOnsModal({
     };
   }, [step]);
 
-  // Master add-ons list: exactly 4 items matching Figma Screen 1
-  const addOnItems = useMemo(() => {
-    let items = getAddOnsForService(serviceId, salonId);
-    if (!items || items.length === 0) {
-      items = [
-        ADD_ON_CATALOG['ao_quiff1'] || {
-          id: 'ao_quiff1',
-          name: 'Quiff',
-          price: 8500,
-          originalPrice: 41000,
-          duration: '24min',
-          rating: 5.1,
-          discountBadge: '10% OFF',
-          image: require('../../assets/images/profile/cont2.jpg'),
-        },
-        ADD_ON_CATALOG['ao_quiff2'] || {
-          id: 'ao_quiff2',
-          name: 'Quiff',
-          price: 8500,
-          originalPrice: 41000,
-          duration: '24min',
-          rating: 5.1,
-          discountBadge: '10% OFF',
-          hasSubCategory: true,
-          image: require('../../assets/images/profile/cont3.jpg'),
-        },
-        ADD_ON_CATALOG['ao_feet'] || {
-          id: 'ao_feet',
-          name: 'Quiff',
-          price: 8500,
-          originalPrice: 41000,
-          duration: '24min',
-          rating: 5.1,
-          discountBadge: '10% OFF',
-          image: require('../../assets/images/profile/cont1.jpg'),
-        },
-        ADD_ON_CATALOG['p3'] || {
-          id: 'p3',
-          name: 'Quiff',
-          price: 8500,
-          originalPrice: 41000,
-          duration: '24min',
-          rating: 5.1,
-          discountBadge: '10% OFF',
-          image: require('../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-        },
-      ] as AddOnCatalogItem[];
+  // Real backend add-ons list ONLY (zero hardcoded fake add-ons)
+  const addOnItems = useMemo<AddOnCatalogItem[]>(() => {
+    if (Array.isArray(addons)) {
+      return addons.map((a) => {
+        const durMins = typeof a.duration === 'number' ? a.duration : Number(a.duration || 0);
+        const durLabel =
+          typeof a.duration === 'string' && a.duration.trim()
+            ? a.duration
+            : durMins > 0
+              ? durMins >= 60
+                ? `${Math.floor(durMins / 60)}hr${durMins % 60 ? ` ${durMins % 60}min` : ''}`
+                : `${durMins}min`
+              : '';
+        return {
+          id: String(a.id),
+          name: String(a.name || 'Add-On'),
+          price: Number(a.price || 0),
+          duration: durLabel,
+          rating: 0,
+          image: a.image || serviceFallbackImage || null,
+        } as AddOnCatalogItem;
+      });
     }
-    return items;
-  }, [serviceId, salonId]);
+    return [];
+  }, [addons, serviceFallbackImage]);
 
   // Toggle selection on Screen 1
   const toggleSelection = (id: string) => {

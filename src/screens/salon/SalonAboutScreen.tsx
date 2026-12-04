@@ -166,36 +166,65 @@ const getFullAddressWithCountry = (rawAddress?: string): string => {
   return 'Plot 1265 Bala Sokoto Way, Jabi, Abuja, Nigeria.';
 };
 
+import { trendApi } from '../../api/trendApi';
+
 export const SalonAboutScreen = () => {
   const params = useLocalSearchParams();
   const safeRouter = useSafeRouter();
   const insets = useSafeAreaInsets();
 
-  const salonId = (params.salonId || params.id || 'salon2') as string;
+  const salonId = (params.salonId || params.id || '') as string;
+  const [liveBusiness, setLiveBusiness] = React.useState<any | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    if (!salonId) return;
+    trendApi.businesses
+      .getById(salonId)
+      .then((res) => {
+        if (active && res.ok && res.data) {
+          setLiveBusiness(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [salonId]);
 
   const salon = useMemo(() => {
-    const found = MOCK_SALONS.find((s) => s.id === salonId);
-    if (found) {
+    if (liveBusiness) {
+      const addr = [liveBusiness.address, liveBusiness.city].filter(Boolean).join(', ');
       return {
-        ...found,
-        location: (params.address as string) || (params.location as string) || found.location,
-        time: (params.time as string) || (params.workTime as string) || found.workTime || found.time,
-        workDays: (params.workDays as string) || found.workDays || 'Monday - Sunday',
+        id: String(liveBusiness.id || salonId),
+        name: liveBusiness.name || (params.name as string) || 'TREND Salon',
+        rating: liveBusiness.average_rating != null ? Number(liveBusiness.average_rating) : 0,
+        reviews: Number(liveBusiness.reviews_count || 0),
+        location: addr || (params.address as string) || (params.location as string) || '',
+        time: (params.time as string) || (params.workTime as string) || 'See schedule',
+        workDays: (params.workDays as string) || 'See schedule',
+        isOpen: liveBusiness.is_open !== false,
+        isVerified: Boolean(liveBusiness.verified_badge),
+        gender: String(liveBusiness.gender || 'unisex').toLowerCase() as any,
+        images: Array.isArray(liveBusiness.gallery) ? liveBusiness.gallery : [],
+        description: liveBusiness.description || '',
       };
     }
     return {
       id: salonId,
-      name: (params.name as string) || 'Luminous Lux',
-      rating: 4.1,
-      reviews: 321,
-      location: (params.address as string) || (params.location as string) || '11 Gani Street, NNPC Tower Asokoro, Abuja.',
-      time: (params.time as string) || (params.workTime as string) || '8am - 12am',
-      workDays: (params.workDays as string) || 'Monday - Sunday',
+      name: (params.name as string) || 'TREND Salon',
+      rating: 0,
+      reviews: 0,
+      location: (params.address as string) || (params.location as string) || '',
+      time: (params.time as string) || (params.workTime as string) || '',
+      workDays: (params.workDays as string) || '',
       isOpen: true,
-      isVerified: true,
+      isVerified: false,
       gender: 'unisex' as const,
+      images: [] as string[],
+      description: '',
     };
-  }, [salonId, params]);
+  }, [salonId, params, liveBusiness]);
 
   const fullAddress = useMemo(() => {
     const rawAddress = (params.address as string) || (params.location as string) || salon.location;

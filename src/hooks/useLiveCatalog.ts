@@ -7,18 +7,30 @@ export interface LiveBackendService {
   business_id: string;
   owner_id?: string;
   business_name?: string;
+  business_description?: string;
   business_address?: string;
   business_city?: string;
+  business_phone?: string;
+  business_logo?: string;
   business_photos?: string[];
+  business_amenities?: string[];
+  business_gender?: string;
+  business_hours?: Record<string, any>;
   business_is_open?: boolean;
+  business_verified?: boolean;
   category?: string;
   name: string;
   description?: string;
+  service_time_details?: string;
+  maintenance?: string;
+  audience?: string;
+  style_types?: string;
   price: number;
   duration: number;
   kind?: string;
   images: string[];
   rating?: number | null;
+  reviews_count?: number;
 }
 
 export interface LiveFeedCard {
@@ -26,30 +38,31 @@ export interface LiveFeedCard {
   serviceId: string;
   businessId: string;
   salonName: string;
-  image: any;
+  image: string;
+  images: string[];
   title: string;
+  description: string;
   price: number;
-  rating: number;
+  rating?: number;
+  reviewsCount: number;
   audience: string;
   providerLocation: string;
   location: string;
   duration: string;
   category: string;
+  kind: string;
   onPress: () => void;
 }
-
-const FALLBACK_SERVICE_IMAGE =
-  'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=80';
 
 let cachedServices: LiveBackendService[] = [];
 let cachedAt = 0;
 const CACHE_TTL_MS = 30_000;
 
-function formatNaira(n: number): string {
+export function formatNaira(n: number): string {
   return `₦${Math.round(Number(n || 0)).toLocaleString()}`;
 }
 
-function formatDuration(mins: number): string {
+export function formatDuration(mins: number): string {
   const m = Number(mins || 60);
   if (m >= 60) {
     const h = Math.floor(m / 60);
@@ -59,6 +72,45 @@ function formatDuration(mins: number): string {
   return `${m} min`;
 }
 
+function parseHoursSummary(hours: Record<string, any> | undefined): {
+  workDays: string;
+  workTime: string;
+  openingTime: string;
+  closingTime: string;
+} {
+  if (!hours || typeof hours !== 'object' || Object.keys(hours).length === 0) {
+    return {
+      workDays: 'Hours not set',
+      workTime: 'Contact salon',
+      openingTime: '',
+      closingTime: '',
+    };
+  }
+  const days = Object.keys(hours).filter((k) => {
+    const val = hours[k];
+    if (!val) return false;
+    if (typeof val === 'object') return val.closed !== true && val.enabled !== false;
+    return Boolean(val);
+  });
+  const first = days.length > 0 ? hours[days[0]] : null;
+  const open =
+    (typeof first === 'object' && (first?.open || first?.start || first?.from)) ||
+    (typeof hours.open === 'string' ? hours.open : '') ||
+    '';
+  const close =
+    (typeof first === 'object' && (first?.close || first?.end || first?.to)) ||
+    (typeof hours.close === 'string' ? hours.close : '') ||
+    '';
+  const workDays =
+    days.length > 1
+      ? `${days[0]} - ${days[days.length - 1]}`
+      : days.length === 1
+        ? days[0]
+        : 'Open daily';
+  const workTime = open && close ? `${open} - ${close}` : 'See schedule';
+  return { workDays, workTime, openingTime: open, closingTime: close };
+}
+
 function normalizeServiceRow(row: any): LiveBackendService {
   let images: string[] = [];
   if (Array.isArray(row.images)) {
@@ -66,62 +118,102 @@ function normalizeServiceRow(row: any): LiveBackendService {
   } else if (typeof row.images === 'string') {
     try {
       const parsed = JSON.parse(row.images);
-      if (Array.isArray(parsed)) images = parsed;
+      if (Array.isArray(parsed)) images = parsed.filter((u: any) => typeof u === 'string' && u.length > 0);
     } catch {}
   }
+
   let businessPhotos: string[] = [];
   if (Array.isArray(row.business_photos)) {
     businessPhotos = row.business_photos.filter((u: any) => typeof u === 'string' && u.length > 0);
   } else if (typeof row.business_photos === 'string') {
     try {
       const parsed = JSON.parse(row.business_photos);
-      if (Array.isArray(parsed)) businessPhotos = parsed;
+      if (Array.isArray(parsed)) businessPhotos = parsed.filter((u: any) => typeof u === 'string' && u.length > 0);
     } catch {}
   }
+
+  let amenities: string[] = [];
+  if (Array.isArray(row.business_amenities)) {
+    amenities = row.business_amenities.filter((a: any) => typeof a === 'string' && a.trim().length > 0);
+  } else if (typeof row.business_amenities === 'string') {
+    amenities = row.business_amenities
+      .split(',')
+      .map((a: string) => a.trim())
+      .filter(Boolean);
+  }
+
+  let hoursObj: Record<string, any> = {};
+  if (row.business_hours && typeof row.business_hours === 'object') {
+    hoursObj = row.business_hours;
+  } else if (typeof row.business_hours === 'string') {
+    try {
+      hoursObj = JSON.parse(row.business_hours) || {};
+    } catch {}
+  }
+
   return {
     id: String(row.id || ''),
     business_id: String(row.business_id || row.id || ''),
     owner_id: row.owner_id ? String(row.owner_id) : undefined,
     business_name: row.business_name || 'TREND Salon',
+    business_description: row.business_description || '',
     business_address: row.business_address || row.address || '',
     business_city: row.business_city || row.city || '',
+    business_phone: row.business_phone || '',
+    business_logo: row.business_logo || '',
     business_photos: businessPhotos,
+    business_amenities: amenities,
+    business_gender: row.business_gender || 'Unisex',
+    business_hours: hoursObj,
     business_is_open:
       row.business_is_open === undefined
         ? true
         : row.business_is_open !== false && row.business_is_open !== 0,
+    business_verified: Boolean(row.business_verified),
     category: row.category || 'Hair',
     name: row.name || 'Service',
     description: row.description || '',
+    service_time_details: row.service_time_details || '',
+    maintenance: row.maintenance || '',
+    audience: row.audience || '',
+    style_types: row.style_types || '',
     price: Number(row.price || 0),
     duration: Number(row.duration || 60),
     kind: row.kind || 'service',
     images,
-    rating: row.rating !== undefined && row.rating !== null ? Number(row.rating) : 4.8,
+    rating: row.rating !== undefined && row.rating !== null ? Number(row.rating) : null,
+    reviews_count: Number(row.reviews_count || 0),
   };
 }
 
 export function mapServicesToFeedCards(services: LiveBackendService[]): LiveFeedCard[] {
-  return services.map((s) => {
-    const location =
-      [s.business_address, s.business_city].filter(Boolean).join(', ') || 'Abuja';
-    return {
-      id: s.id,
-      serviceId: s.id,
-      businessId: s.business_id,
-      salonName: s.business_name || 'TREND Salon',
-      image: s.images[0] || FALLBACK_SERVICE_IMAGE,
-      title: s.name,
-      price: s.price,
-      rating: s.rating || 4.8,
-      audience: 'Male & Female',
-      providerLocation: location,
-      location,
-      duration: formatDuration(s.duration),
-      category: s.category || 'Hair',
-      onPress: () => {},
-    };
-  });
+  return services
+    .filter((s) => String(s.kind || 'service').toLowerCase() !== 'package')
+    .map((s) => {
+      const location =
+        [s.business_address, s.business_city].filter(Boolean).join(', ') || 'Nigeria';
+      const primaryImage = s.images[0] || s.business_photos?.[0] || s.business_logo || '';
+      return {
+        id: s.id,
+        serviceId: s.id,
+        businessId: s.business_id,
+        salonName: s.business_name || 'TREND Salon',
+        image: primaryImage,
+        images: s.images.length > 0 ? s.images : s.business_photos || [],
+        title: s.name,
+        description: s.description || '',
+        price: s.price,
+        rating: s.rating ?? undefined,
+        reviewsCount: Number(s.reviews_count || 0),
+        audience: s.audience || s.business_gender || 'Unisex',
+        providerLocation: location,
+        location,
+        duration: formatDuration(s.duration),
+        category: s.category || 'Hair',
+        kind: s.kind || 'service',
+        onPress: () => {},
+      };
+    });
 }
 
 export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[] {
@@ -140,45 +232,57 @@ export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[]
     const minPrice = prices.length ? Math.min(...prices) : 0;
     const maxPrice = prices.length ? Math.max(...prices) : minPrice;
     const images = Array.from(
-      new Set([
-        ...(first.business_photos || []),
-        ...bizServices.flatMap((s) => s.images),
-      ].filter(Boolean))
+      new Set(
+        [
+          ...(first.business_photos || []),
+          ...bizServices.flatMap((s) => s.images),
+          first.business_logo || '',
+        ].filter(Boolean)
+      )
     );
     const categories = Array.from(
-      new Set(bizServices.map((s) => s.category || 'Hair'))
+      new Set(bizServices.map((s) => s.category || 'Hair').filter(Boolean))
     );
-    const ratings = bizServices.map((s) => s.rating || 4.8);
-    const avgRating =
-      Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10;
+    const rated = bizServices.map((s) => s.rating).filter((r): r is number => r !== null && r !== undefined);
+    const avgRating = rated.length
+      ? Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10
+      : 0;
+    const totalReviews = bizServices.reduce((sum, s) => sum + Number(s.reviews_count || 0), 0);
     const location =
-      [first.business_address, first.business_city].filter(Boolean).join(', ') ||
-      'Abuja';
+      [first.business_address, first.business_city].filter(Boolean).join(', ') || 'Nigeria';
+    const hoursInfo = parseHoursSummary(first.business_hours);
+    const rawGender = (first.business_gender || 'unisex').toLowerCase();
+    const normalizedGender: 'male' | 'female' | 'unisex' =
+      rawGender.includes('male') && !rawGender.includes('female')
+        ? 'male'
+        : rawGender.includes('female') && !rawGender.includes('male')
+          ? 'female'
+          : 'unisex';
 
     salons.push({
       id: bizId,
       ownerId: first.owner_id,
       name: first.business_name || 'TREND Salon',
       rating: avgRating,
-      reviews: bizServices.length * 12,
-      distance: '2.5 km',
-      numericDistance: 2.5,
+      reviews: totalReviews,
+      distance: first.business_city || '',
+      numericDistance: 0,
       isOpen: first.business_is_open !== false,
       location,
-      time: '9am - 6pm',
-      workDays: 'Monday - Saturday',
-      workTime: '9am - 6pm',
+      time: hoursInfo.workTime,
+      workDays: hoursInfo.workDays,
+      workTime: hoursInfo.workTime,
       priceFrom: formatNaira(minPrice),
       priceTo: formatNaira(maxPrice),
       numericMinPrice: minPrice,
       numericMaxPrice: maxPrice,
       promoText: (first.name || 'BOOK NOW').toUpperCase(),
-      isVerified: true,
-      amenities: ['Wifi', 'Air Condition'],
-      gender: 'unisex',
-      openingTime: '9:00am',
-      closingTime: '6:00pm',
-      images: images.length > 0 ? images : [FALLBACK_SERVICE_IMAGE],
+      isVerified: Boolean(first.business_verified),
+      amenities: first.business_amenities || [],
+      gender: normalizedGender,
+      openingTime: hoursInfo.openingTime,
+      closingTime: hoursInfo.closingTime,
+      images,
       categories,
     });
   });
@@ -186,16 +290,22 @@ export function mapServicesToSalons(services: LiveBackendService[]): SalonItem[]
   return salons;
 }
 
+export function invalidateLiveCatalogCache() {
+  cachedServices = [];
+  cachedAt = 0;
+}
+
 export function useLiveCatalog(query?: { category?: string; business_id?: string; q?: string }) {
   const hasFilter = Boolean(query?.category || query?.business_id || query?.q);
   const [services, setServices] = useState<LiveBackendService[]>(() =>
     !hasFilter && cachedServices.length > 0 ? cachedServices : []
   );
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const fetchCatalog = useCallback(async () => {
     if (!hasFilter && cachedServices.length > 0 && Date.now() - cachedAt < CACHE_TTL_MS) {
       setServices(cachedServices);
+      setIsLoading(false);
       return;
     }
     setIsLoading(true);
@@ -210,7 +320,7 @@ export function useLiveCatalog(query?: { category?: string; business_id?: string
         setServices(rows);
       }
     } catch {
-      // Keep graceful empty fallback
+      // Keep graceful empty state
     } finally {
       setIsLoading(false);
     }

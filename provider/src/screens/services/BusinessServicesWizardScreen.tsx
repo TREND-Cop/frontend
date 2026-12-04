@@ -982,6 +982,59 @@ export const BusinessServicesWizardScreen: React.FC = () => {
             </Text>
           </View>
 
+          {/* ── 7b. Style & Service Details (Optional specs shown on Customer Service Details) ── */}
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Service / Cut Time Breakdown (Optional)</Text>
+            <View style={styles.inputField}>
+              <TextInput
+                style={styles.textInput}
+                placeholder="E.g. 1hr Standard, 1hr 30min Full"
+                placeholderTextColor="rgba(192, 192, 204, 0.96)"
+                value={draft.serviceTimeDetails}
+                onChangeText={(text) => setDraftField('serviceTimeDetails', text)}
+              />
+            </View>
+          </View>
+
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Maintenance (Optional)</Text>
+            <View style={styles.inputField}>
+              <TextInput
+                style={styles.textInput}
+                placeholder="E.g. Every 2-4 weeks before refresh"
+                placeholderTextColor="rgba(192, 192, 204, 0.96)"
+                value={draft.maintenance}
+                onChangeText={(text) => setDraftField('maintenance', text)}
+              />
+            </View>
+          </View>
+
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Who is this style for? (Optional)</Text>
+            <View style={styles.inputField}>
+              <TextInput
+                style={styles.textInput}
+                placeholder="E.g. Men, Women, Teens & Kids"
+                placeholderTextColor="rgba(192, 192, 204, 0.96)"
+                value={draft.audience}
+                onChangeText={(text) => setDraftField('audience', text)}
+              />
+            </View>
+          </View>
+
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>Style Types / Variations (Optional)</Text>
+            <View style={styles.inputField}>
+              <TextInput
+                style={styles.textInput}
+                placeholder="E.g. Short, Medium, Long or custom variations"
+                placeholderTextColor="rgba(192, 192, 204, 0.96)"
+                value={draft.styleTypes}
+                onChangeText={(text) => setDraftField('styleTypes', text)}
+              />
+            </View>
+          </View>
+
           {/* ── 8. Discounts ⓘ (Amount input per v2) ── */}
           <View style={styles.fieldSection} onLayout={setFieldLayout('discounts')}>
             <View style={styles.labelWithInfoRow}>

@@ -131,32 +131,62 @@ export const SALON_MASONRY_IMAGES = [
   },
 ];
 
+import { trendApi } from '../../api/trendApi';
+
 export const SalonGalleryScreen = () => {
   const params = useLocalSearchParams();
   const safeRouter = useSafeRouter();
   const insets = useSafeAreaInsets();
 
-  const salonId = (params.salonId as string) || '1';
+  const salonId = (params.salonId as string) || '';
+  const [liveGallery, setLiveGallery] = React.useState<string[]>([]);
+  const [liveSalonName, setLiveSalonName] = React.useState<string>('');
+
+  React.useEffect(() => {
+    let active = true;
+    if (!salonId) return;
+    trendApi.businesses
+      .getById(salonId)
+      .then((res) => {
+        if (!active || !res.ok || !res.data) return;
+        if (res.data.name) setLiveSalonName(res.data.name);
+        if (Array.isArray(res.data.gallery)) {
+          setLiveGallery(res.data.gallery.filter((u: any) => typeof u === 'string' && u.length > 0));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [salonId]);
+
   const salon = useMemo(() => {
     return {
       id: salonId,
-      name: (params.name as string) || 'Luminous Lux',
+      name: liveSalonName || (params.name as string) || 'TREND Salon',
       isVerified: true,
     };
-  }, [salonId, params]);
+  }, [salonId, params, liveSalonName]);
 
-  const leftColumnImages = SALON_MASONRY_IMAGES.filter((img) => img.col === 'left');
-  const rightColumnImages = SALON_MASONRY_IMAGES.filter((img) => img.col === 'right');
+  const mappedGallery = useMemo(
+    () =>
+      liveGallery.map((url, idx) => ({
+        id: `live_${idx}`,
+        col: idx % 2 === 0 ? ('left' as const) : ('right' as const),
+        height: idx % 3 === 0 ? 220 : 185,
+        source: { uri: url },
+        title: `${salon.name} • Photo ${idx + 1}`,
+        price: '',
+        duration: '',
+        rating: '',
+      })),
+    [liveGallery, salon.name]
+  );
 
-  const orderedGalleryImages = useMemo(() => {
-    const items: typeof SALON_MASONRY_IMAGES = [];
-    const maxLen = Math.max(leftColumnImages.length, rightColumnImages.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (leftColumnImages[i]) items.push(leftColumnImages[i]);
-      if (rightColumnImages[i]) items.push(rightColumnImages[i]);
-    }
-    return items;
-  }, [leftColumnImages, rightColumnImages]);
+  const leftColumnImages = mappedGallery.filter((img) => img.col === 'left');
+  const rightColumnImages = mappedGallery.filter((img) => img.col === 'right');
+
+  const orderedGalleryImages = mappedGallery;
 
   const handleShare = () => {
     shareStore.openShare({

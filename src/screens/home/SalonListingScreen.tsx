@@ -329,10 +329,9 @@ export const SalonListingScreen: React.FC<SalonListingScreenProps> = ({
 
   const { salons: liveSalons } = useLiveCatalog();
 
+  // 100% Real backend salons ONLY (zero MOCK_SALONS)
   const allSalons = useMemo(() => {
-    if (liveSalons.length === 0) return MOCK_SALONS;
-    const liveIds = new Set(liveSalons.map((s) => s.id));
-    return [...liveSalons, ...MOCK_SALONS.filter((m) => !liveIds.has(m.id))];
+    return liveSalons;
   }, [liveSalons]);
 
   // Filtered Salons list
@@ -516,7 +515,7 @@ export const SalonListingScreen: React.FC<SalonListingScreenProps> = ({
         onClose={() => setIsFilterModalOpen(false)}
         currentFilters={filterState}
         hasAppliedFilters={hasAppliedFilters}
-        items={MOCK_SALONS}
+        items={liveSalons}
         onReset={() => {
           handleResetFilters();
         }}

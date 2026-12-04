@@ -48,6 +48,10 @@ export interface ServiceDraft {
   category: SelectedCategory | null;
   name: string;
   description: string;
+  serviceTimeDetails: string;
+  maintenance: string;
+  audience: string;
+  styleTypes: string;
   discount: number | null;
   discountRaw: string;
   gender: string;
@@ -84,6 +88,10 @@ export const SEEDED_DRAFT: ServiceDraft = {
   },
   name: 'Low fade tapper cut',
   description: 'Straight-Back Cornrow is a clean low fade with braided locs pulled into a back ponytail.',
+  serviceTimeDetails: '',
+  maintenance: '',
+  audience: '',
+  styleTypes: '',
   discount: 1750,
   discountRaw: '1750',
   gender: 'Male only',
@@ -128,6 +136,10 @@ const INITIAL_DRAFT: ServiceDraft = {
   category: null,
   name: '',
   description: '',
+  serviceTimeDetails: '',
+  maintenance: '',
+  audience: '',
+  styleTypes: '',
   discount: null,
   discountRaw: '',
   gender: '',

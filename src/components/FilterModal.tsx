@@ -488,7 +488,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
       });
     }
 
-    const targetSalons = items && items.length > 0 ? items : MOCK_SALONS;
+    const targetSalons = items && items.length > 0 ? items : [];
     return targetSalons.filter((salon) => {
       // Price range check
       if (minBarIndex > 0 && salon.numericMaxPrice < minPrice) return false;

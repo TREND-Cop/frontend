@@ -218,6 +218,10 @@ export const ReviewScreen: React.FC = () => {
       discount: draft.discount,
       category: draft.category,
       description: draft.description,
+      serviceTimeDetails: draft.serviceTimeDetails,
+      maintenance: draft.maintenance,
+      audience: draft.audience || draft.gender || '',
+      styleTypes: draft.styleTypes,
       staff: selectedStaffMembers,
       addOns: (draft.addOns || []).filter(
         (item) => item.name?.trim() || (item.price !== null && item.price > 0) || item.imageUri

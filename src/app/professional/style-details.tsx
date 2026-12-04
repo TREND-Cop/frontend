@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   ScrollView,
   Dimensions,
   Animated,
-  Easing,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeBottomPadding } from '../../utils/safeArea';
@@ -22,7 +21,6 @@ import {
   Heart,
   Clock,
   Star,
-  ChevronDown,
   Timer,
   Scissors,
   Users,
@@ -38,74 +36,59 @@ import { shareStore } from '../../utils/shareStore';
 import { toastStore } from '../../utils/toastStore';
 import { AppointmentTypeModal, AppointmentBookingType } from '../../components/AppointmentTypeModal';
 import { BookmarkBottomSheetModal } from '../../components/BookmarkBottomSheetModal';
-import { SuggestedAddOnsModal } from '../../components/SuggestedAddOnsModal';
+import { SuggestedAddOnsModal, BackendAddonItem } from '../../components/SuggestedAddOnsModal';
 import { AuthPromptModal } from '../../components/AuthPromptModal';
 import { useUserContext } from '../../store/UserContext';
 import { useSkeletonCadence } from '../../hooks/useSkeletonCadence';
 import { TextSkeleton } from '../../components/ui/TextSkeleton';
+import { trendApi, extractArray } from '../../api/trendApi';
+import { formatDuration, formatNaira } from '../../hooks/useLiveCatalog';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-// ── Top 6 Salon Images Grid (3 cols x 2 rows, 112px x 112px, border-radius 16px) ──
-const TOP_SALON_IMAGES = [
-  require('../../../assets/images/profile/14dcc3440340f9f140251ac160473457c89b198c.jpg'),
-  require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-  require('../../../assets/images/profile/eb3281d09659fdef5e45647cf5529f61e83190f1.jpg'),
-  require('../../../assets/images/profile/b4bdda58fe4760cb04cb35cca583a63e04b99e77.jpg'),
-  require('../../../assets/images/profile/882a99380ae2d750b39f897365bd1d6083664a3b.jpg'),
-  require('../../../assets/images/profile/ee549b1ea85771de4cd8695943af94f474fedf19.jpg'),
-];
+interface BackendReviewItem {
+  id: string;
+  rating: number;
+  comment: string;
+  client?: string;
+  client_image?: string | null;
+  created_at?: string;
+}
 
-// ── Package 4 Grid Images (2x2, 148px x 140px, border-radius 16px) ──
-const PACKAGE_IMAGES = [
-  require('../../../assets/images/packages/stone_massage.png'),
-  require('../../../assets/images/packages/clay_scrub_facial.png'),
-  require('../../../assets/images/packages/back_massage.png'),
-  require('../../../assets/images/packages/facial_sheet_mask.png'),
-];
+interface BackendPackageItem {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  duration?: number;
+  images?: string[];
+}
 
-// ── Gallery 6 Images Grid (2 cols x 3 rows, 167px x 214px, border-radius 24px) ──
-const GALLERY_IMAGES = [
-  require('../../../assets/images/profile/b4bdda58fe4760cb04cb35cca583a63e04b99e77.jpg'),
-  require('../../../assets/images/profile/14dcc3440340f9f140251ac160473457c89b198c.jpg'),
-  require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-  require('../../../assets/images/profile/882a99380ae2d750b39f897365bd1d6083664a3b.jpg'),
-  require('../../../assets/images/profile/eb3281d09659fdef5e45647cf5529f61e83190f1.jpg'),
-  require('../../../assets/images/profile/ee549b1ea85771de4cd8695943af94f474fedf19.jpg'),
-];
-
-// ── Reviews Data (Figma: user reviews with name, rating, timestamp, and comments) ──
-const REVIEWS_DATA = [
-  {
-    id: 'r1',
-    name: 'Samuel Obanuju',
-    avatar: require('../../../assets/images/profile/882a99380ae2d750b39f897365bd1d6083664a3b.jpg'),
-    rating: 5,
-    comment: 'The service was premium, love the good work guys keep it up.',
-    time: '12:04:20',
-    date: '12-02-2026',
-  },
-  {
-    id: 'r2',
-    name: 'Samuel Obanuju',
-    avatar: require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-    rating: 3,
-    comment: "The salon was too far and my appointment got rescheduled, that's why am giving a 3.",
-    time: '12:04:20',
-    date: '12-02-2026',
-  },
-  {
-    id: 'r3',
-    name: 'Samuel Obanuju',
-    avatar: require('../../../assets/images/profile/14dcc3440340f9f140251ac160473457c89b198c.jpg'),
-    rating: 4,
-    comment: 'The service was premium, love the good work guys keep it up.',
-    time: '12:04:20',
-    date: '12-02-2026',
-  },
-];
-
-import { getServiceByIdOrName } from '../../constants/serviceCatalog';
+interface BackendServiceDetail {
+  id: string;
+  business_id: string;
+  business_name?: string;
+  business_address?: string;
+  business_city?: string;
+  business_gender?: string;
+  business_photos?: string[];
+  business_verified?: boolean;
+  name: string;
+  category?: string;
+  description?: string;
+  service_time_details?: string;
+  maintenance?: string;
+  audience?: string;
+  style_types?: string;
+  price: number;
+  duration: number;
+  images?: string[];
+  rating?: number | null;
+  reviews_count?: number;
+  addons?: BackendAddonItem[];
+  packages?: BackendPackageItem[];
+  gallery?: string[];
+}
 
 export default function SelectedStyleScreen() {
   const safeRouter = useSafeRouter();
@@ -122,74 +105,122 @@ export default function SelectedStyleScreen() {
   const [isAppointmentTypeModalOpen, setIsAppointmentTypeModalOpen] = useState(false);
   const [selectedAppointmentType, setSelectedAppointmentType] = useState<AppointmentBookingType | null>(null);
   const [isAddOnsModalVisible, setIsAddOnsModalVisible] = useState(false);
-
   const [isBookmarkModalOpen, setIsBookmarkModalOpen] = useState(false);
   const heartScale = React.useRef(new Animated.Value(1)).current;
 
+  const [liveService, setLiveService] = useState<BackendServiceDetail | null>(null);
+  const [liveReviews, setLiveReviews] = useState<BackendReviewItem[]>([]);
+  const [liveReviewsCount, setLiveReviewsCount] = useState<number>(0);
+  const [liveAvgRating, setLiveAvgRating] = useState<number | null>(null);
+  const [isFetchingDetails, setIsFetchingDetails] = useState<boolean>(false);
+
   const paramId = (params.id as string) || (params.serviceId as string) || '';
   const paramName = (params.name as string) || (params.title as string) || (params.serviceName as string) || '';
-  const matchedService = getServiceByIdOrName(paramId, paramName);
+  const serviceId = paramId || liveService?.id || '';
 
-  const styleName = paramName || matchedService?.name || 'Straight-Back Cornrows';
-  const stylePrice = (params.price as string) || matchedService?.price || '₦14,200';
-  const originalPrice = (params.originalPrice as string) || matchedService?.originalPrice || '₦18,000';
-  const rating = (params.rating as string) || matchedService?.rating || '4.8';
-  const duration = (params.duration as string) || matchedService?.duration || '1hr 30min';
-  const category = ((params.category as string) || matchedService?.category || '').trim();
-  const salonName = (params.salonName as string) || (params.salon as string) || 'Luminous Lux';
-  const salonId = (params.salonId as string) || 'salon2';
-  const serviceId = paramId || matchedService?.id || 'mb1';
+  useEffect(() => {
+    let active = true;
+    if (!paramId) return;
+    setIsFetchingDetails(true);
+    (async () => {
+      try {
+        const [svcRes, revRes] = await Promise.all([
+          trendApi.services.getById(paramId),
+          trendApi.services.getReviews(paramId),
+        ]);
+        if (!active) return;
+        if (svcRes.ok && svcRes.data) {
+          const svc = (svcRes.data.service || svcRes.data) as BackendServiceDetail;
+          setLiveService(svc);
+          if (typeof svc.reviews_count === 'number') setLiveReviewsCount(svc.reviews_count);
+          if (svc.rating !== undefined && svc.rating !== null) setLiveAvgRating(Number(svc.rating));
+        }
+        if (revRes.ok && revRes.data) {
+          const rows = extractArray<BackendReviewItem>(revRes.data, ['reviews']);
+          setLiveReviews(rows);
+          if (typeof revRes.data.count === 'number') {
+            setLiveReviewsCount(revRes.data.count);
+          } else {
+            setLiveReviewsCount(rows.length);
+          }
+          if (revRes.data.average_rating !== undefined && revRes.data.average_rating !== null) {
+            setLiveAvgRating(Number(revRes.data.average_rating));
+          }
+        }
+      } catch {
+        // Keep params preview gracefully
+      } finally {
+        if (active) setIsFetchingDetails(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [paramId]);
 
-  // Dynamic gallery images matching the selected style/category
-  const topSalonImages = useMemo(() => {
-    const key = `${category} ${styleName}`.toLowerCase();
-    if (key.includes('braid') || key.includes('hair') || key.includes('cut') || key.includes('men') || key.includes('fade')) {
-      return [
-        matchedService?.image || require('../../../assets/images/profile/men_braids.jpg'),
-        require('../../../assets/images/services/men_haircut.png'),
-        require('../../../assets/images/services/men_hair_colour.png'),
-        require('../../../assets/images/620f39dda80fe7971b4af170c890481a63da61b0.jpg'),
-        require('../../../assets/images/4218763aec656cbbdd9bfa7d3952a6234a3eefe6.jpg'),
-        require('../../../assets/images/2994a594d66b1394572508c5f3985ee6209b360f.jpg'),
-      ];
+  const styleName = liveService?.name || paramName || 'Service';
+  const numericPrice = liveService ? Number(liveService.price || 0) : parsePrice((params.price as string) || '', 0);
+  const stylePrice = liveService
+    ? formatNaira(liveService.price)
+    : (params.price as string) || formatNaira(numericPrice);
+  const rating = liveAvgRating !== null ? liveAvgRating.toFixed(1) : '';
+  const duration = liveService
+    ? formatDuration(liveService.duration)
+    : (params.duration as string) || '';
+  const category = (liveService?.category || (params.category as string) || '').trim();
+  const salonName = liveService?.business_name || (params.salonName as string) || (params.salon as string) || 'TREND Salon';
+  const salonId = liveService?.business_id || (params.salonId as string) || '';
+  const salonLocation =
+    [liveService?.business_address, liveService?.business_city].filter(Boolean).join(', ') ||
+    (params.location as string) ||
+    '';
+
+  const paramImages = useMemo<string[]>(() => {
+    const raw = params.images as string | undefined;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((u) => typeof u === 'string' && u.length > 0);
+      } catch {}
     }
-    if (key.includes('facial') || key.includes('spa') || key.includes('massage') || key.includes('face')) {
-      return [
-        matchedService?.image || require('../../../assets/images/packages/clay_scrub_facial.png'),
-        require('../../../assets/images/packages/facial_sheet_mask.png'),
-        require('../../../assets/images/packages/stone_massage.png'),
-        require('../../../assets/images/packages/back_massage.png'),
-        require('../../../assets/images/services/men_facials.png'),
-        require('../../../assets/images/services/men_massage.png'),
-      ];
+    const single = params.image as string | undefined;
+    return single ? [single] : [];
+  }, [params.images, params.image]);
+
+  // 100% REAL Business Owner uploaded service images ONLY (zero stock filler)
+  const topSalonImages = useMemo<string[]>(() => {
+    if (liveService?.images && liveService.images.length > 0) {
+      return liveService.images;
     }
-    if (key.includes('pedicure') || key.includes('feet')) {
-      return [
-        matchedService?.image || require('../../../assets/images/profile/dry_wow_pedicure.jpg'),
-        require('../../../assets/images/profile/14dcc3440340f9f140251ac160473457c89b198c.jpg'),
-        require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-        require('../../../assets/images/profile/eb3281d09659fdef5e45647cf5529f61e83190f1.jpg'),
-        require('../../../assets/images/profile/b4bdda58fe4760cb04cb35cca583a63e04b99e77.jpg'),
-        require('../../../assets/images/profile/ee549b1ea85771de4cd8695943af94f474fedf19.jpg'),
-      ];
+    if (paramImages.length > 0) {
+      return paramImages;
     }
-    // Default to Nail Art
-    return [
-      matchedService?.image || require('../../../assets/images/profile/14dcc3440340f9f140251ac160473457c89b198c.jpg'),
-      require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-      require('../../../assets/images/profile/eb3281d09659fdef5e45647cf5529f61e83190f1.jpg'),
-      require('../../../assets/images/profile/b4bdda58fe4760cb04cb35cca583a63e04b99e77.jpg'),
-      require('../../../assets/images/profile/882a99380ae2d750b39f897365bd1d6083664a3b.jpg'),
-      require('../../../assets/images/profile/ee549b1ea85771de4cd8695943af94f474fedf19.jpg'),
-    ];
-  }, [category, styleName, matchedService]);
+    if (liveService?.business_photos && liveService.business_photos.length > 0) {
+      return liveService.business_photos;
+    }
+    return [];
+  }, [liveService?.images, liveService?.business_photos, paramImages]);
+
+  const liveAddons = useMemo<BackendAddonItem[]>(() => {
+    return Array.isArray(liveService?.addons) ? liveService.addons : [];
+  }, [liveService?.addons]);
+
+  const livePackages = useMemo<BackendPackageItem[]>(() => {
+    return Array.isArray(liveService?.packages) ? liveService.packages : [];
+  }, [liveService?.packages]);
+
+  const liveGallery = useMemo<string[]>(() => {
+    if (Array.isArray(liveService?.gallery) && liveService.gallery.length > 0) {
+      return liveService.gallery;
+    }
+    return [];
+  }, [liveService?.gallery]);
 
   const isSaved = isFavorite(serviceId);
 
   const handleToggleWishlist = async () => {
     const willSave = !isSaved;
 
-    // Heart elastic spring animation
     Animated.sequence([
       Animated.timing(heartScale, {
         toValue: 1.45,
@@ -205,29 +236,26 @@ export default function SelectedStyleScreen() {
     ]).start();
 
     const extracted = topSalonImages.slice(0, 3);
-    const numPrice = parsePrice(stylePrice, matchedService?.numericPrice || 14200);
 
     if (willSave) {
       await toggleFavorite({
         id: serviceId,
         name: styleName,
-        price: numPrice,
-        rating: rating,
-        location: (params.location as string) || 'Jabi, Abuja',
+        price: numericPrice,
+        rating: rating || 'New',
+        location: salonLocation,
         category: category,
         imageUri: extracted[0],
         images: extracted,
       });
-
-      // Slide up the 1:1 Figma Bookmark Bottom Sheet Modal
       setIsBookmarkModalOpen(true);
     } else {
       await toggleFavorite({
         id: serviceId,
         name: styleName,
-        price: numPrice,
-        rating: rating,
-        location: (params.location as string) || 'Jabi, Abuja',
+        price: numericPrice,
+        rating: rating || 'New',
+        location: salonLocation,
         category: category,
         imageUri: topSalonImages[0],
         images: extracted,
@@ -276,17 +304,30 @@ export default function SelectedStyleScreen() {
     }
 
     bookingStore.resetBookingSelections();
-    const numPrice = parsePrice(stylePrice, matchedService?.numericPrice || 14200);
-    bookingStore.setBasePrice(numPrice);
+    bookingStore.setBasePrice(numericPrice);
     bookingStore.setServiceName(styleName);
     bookingStore.setServiceId(serviceId);
     bookingStore.setSalonName(salonName);
     bookingStore.setSalonId(salonId);
-    bookingStore.setDuration(duration);
-    bookingStore.setRating(rating);
+    bookingStore.setDuration(duration || '1hr');
+    bookingStore.setRating(rating || 'New');
 
-    // Open Suggested Add-Ons bottom sheet modal first
-    setIsAddOnsModalVisible(true);
+    // Only open Add-Ons modal if this Business Owner actually added add-ons; otherwise skip straight to Appointment Type
+    if (liveAddons.length > 0) {
+      setIsAddOnsModalVisible(true);
+    } else {
+      safeRouter.push({
+        pathname: '/appointment-type',
+        params: {
+          serviceId,
+          serviceName: styleName,
+          servicePrice: stylePrice,
+          duration: duration || '1hr',
+          salonName,
+          salonId,
+        },
+      } as any);
+    }
   };
 
   const handleSuggestedAddOnsConfirm = (selectedIds: string[], totalPrice: number) => {
@@ -402,25 +443,27 @@ export default function SelectedStyleScreen() {
           { paddingBottom: insets.bottom + 90 },
         ]}
       >
-        {/* ─── 1. Salon Images Grid (6 items: 3 columns x 2 rows) ─── */}
-        <View style={styles.salonGridContainer}>
-          {topSalonImages.map((img: any, idx: number) => (
-            <TouchableOpacity
-              key={idx}
-              style={styles.salonGridImageWrapper}
-              activeOpacity={0.88}
-              onPress={() => handleOpenTopImagePreview(idx)}
-            >
-              <SafeImage source={img} style={styles.salonGridImage} resizeMode="cover" />
-            </TouchableOpacity>
-          ))}
-        </View>
+        {/* ─── 1. Real BO Uploaded Service Photos Grid ─── */}
+        {topSalonImages.length > 0 && (
+          <View style={styles.salonGridContainer}>
+            {topSalonImages.map((img: string, idx: number) => (
+              <TouchableOpacity
+                key={`${img}-${idx}`}
+                style={styles.salonGridImageWrapper}
+                activeOpacity={0.88}
+                onPress={() => handleOpenTopImagePreview(idx)}
+              >
+                <SafeImage source={{ uri: img }} style={styles.salonGridImage} resizeMode="cover" />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* ─── 2. Style Info Card (Figma: Frame 1000006204) ─── */}
         <View style={styles.styleInfoCard}>
           <View style={styles.styleInfoMain}>
             <View style={styles.styleTitleHeader}>
-              <TextSkeleton loading={isSkeletonLoading} width={140} height={22} borderRadius={6}>
+              <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width={140} height={22} borderRadius={6}>
                 <Text style={styles.styleTitleText}>{styleName}</Text>
               </TextSkeleton>
               <TouchableOpacity
@@ -441,19 +484,27 @@ export default function SelectedStyleScreen() {
 
             {/* Sub Row: Duration & Rating */}
             <View style={styles.metaRow}>
-              <View style={styles.metaItem}>
-                <Clock size={14} color="rgba(96, 96, 102, 0.96)" strokeWidth={1.5} />
-                <TextSkeleton loading={isSkeletonLoading} width={50} height={16} borderRadius={4}>
-                  <Text style={styles.metaText}>{duration}</Text>
-                </TextSkeleton>
-              </View>
+              {duration ? (
+                <View style={styles.metaItem}>
+                  <Clock size={14} color="rgba(96, 96, 102, 0.96)" strokeWidth={1.5} />
+                  <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width={50} height={16} borderRadius={4}>
+                    <Text style={styles.metaText}>{duration}</Text>
+                  </TextSkeleton>
+                </View>
+              ) : null}
 
               <View style={styles.ratingMetaItem}>
                 <Star size={14} color="#F5950F" fill="#F5950F" />
-                <TextSkeleton loading={isSkeletonLoading} width={65} height={16} borderRadius={4}>
+                <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width={65} height={16} borderRadius={4}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={styles.metaRatingScore}>{rating}</Text>
-                    <Text style={styles.metaRatingCount}>(321)</Text>
+                    {liveReviewsCount > 0 && rating ? (
+                      <>
+                        <Text style={styles.metaRatingScore}>{rating}</Text>
+                        <Text style={styles.metaRatingCount}>({liveReviewsCount})</Text>
+                      </>
+                    ) : (
+                      <Text style={styles.metaRatingCount}>New</Text>
+                    )}
                   </View>
                 </TextSkeleton>
               </View>
@@ -462,7 +513,7 @@ export default function SelectedStyleScreen() {
             {/* Price Row */}
             <View style={styles.priceRow}>
               <View style={styles.priceGroup}>
-                <TextSkeleton loading={isSkeletonLoading} width={110} height={20} borderRadius={6}>
+                <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width={110} height={20} borderRadius={6}>
                   <Text style={styles.priceMainText}>{stylePrice}</Text>
                 </TextSkeleton>
               </View>
@@ -470,44 +521,45 @@ export default function SelectedStyleScreen() {
           </View>
         </View>
 
-        {/* ─── 3. Segmented Tab Switcher (About Style vs Package) ─── */}
-        <View style={styles.tabBarContainer}>
-          <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'about' && styles.tabButtonActive]}
-            activeOpacity={0.8}
-            onPress={() => setActiveTab('about')}
-          >
-            <Text
-              style={[
-                styles.tabButtonText,
-                activeTab === 'about' && styles.tabButtonTextActive,
-              ]}
+        {/* ─── 3. Segmented Tab Switcher (Show Package tab only when salon has real packages) ─── */}
+        {livePackages.length > 0 && (
+          <View style={styles.tabBarContainer}>
+            <TouchableOpacity
+              style={[styles.tabButton, activeTab === 'about' && styles.tabButtonActive]}
+              activeOpacity={0.8}
+              onPress={() => setActiveTab('about')}
             >
-              About Style
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={[
+                  styles.tabButtonText,
+                  activeTab === 'about' && styles.tabButtonTextActive,
+                ]}
+              >
+                About Style
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'package' && styles.tabButtonActive]}
-            activeOpacity={0.8}
-            onPress={() => setActiveTab('package')}
-          >
-            <Text
-              style={[
-                styles.tabButtonText,
-                activeTab === 'package' && styles.tabButtonTextActive,
-              ]}
+            <TouchableOpacity
+              style={[styles.tabButton, activeTab === 'package' && styles.tabButtonActive]}
+              activeOpacity={0.8}
+              onPress={() => setActiveTab('package')}
             >
-              Package
-            </Text>
-          </TouchableOpacity>
-        </View>
+              <Text
+                style={[
+                  styles.tabButtonText,
+                  activeTab === 'package' && styles.tabButtonTextActive,
+                ]}
+              >
+                Package ({livePackages.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* ─── 4. Dynamic Tab View ─── */}
-        {activeTab === 'package' ? (
-          /* ── Package Tab View (Figma: service package container) ── */
+        {activeTab === 'package' && livePackages.length > 0 ? (
+          /* ── Real Backend Package Tab View ── */
           <View style={styles.packageContainer}>
-            {/* 2x2 Image Grid with 2 Swipeable Pages */}
             <View
               style={{ width: '100%' }}
               onLayout={(e) => {
@@ -532,283 +584,292 @@ export default function SelectedStyleScreen() {
                   const offsetX = e.nativeEvent.contentOffset.x;
                   const w = e.nativeEvent.layoutMeasurement?.width || packageWidth;
                   if (w > 0) {
-                    const idx = Math.min(1, Math.max(0, Math.round(offsetX / w)));
+                    const idx = Math.min(livePackages.length - 1, Math.max(0, Math.round(offsetX / w)));
                     if (idx !== activePackageDot) {
                       setActivePackageDot(idx);
                     }
                   }
                 }}
               >
-                {/* Page 1 */}
-                <View style={[styles.packageImagesGrid, { width: packageWidth || (SCREEN_WIDTH - 64) }]}>
-                  {PACKAGE_IMAGES.map((img, index) => (
-                    <View key={`p1-${index}`} style={styles.packageImageCard}>
-                      <SafeImage source={img} style={styles.packageImg} resizeMode="cover" />
+                {livePackages.map((pkg) => {
+                  const pkgImages = (pkg.images || []).slice(0, 4);
+                  const includedItems = (pkg.description || '')
+                    .split(/\r?\n|,/)
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  return (
+                    <View key={pkg.id} style={{ width: packageWidth || SCREEN_WIDTH - 64, gap: 16 }}>
+                      {pkgImages.length > 0 && (
+                        <View style={styles.packageImagesGrid}>
+                          {pkgImages.map((imgUrl, index) => (
+                            <View key={`${pkg.id}-img-${index}`} style={styles.packageImageCard}>
+                              <SafeImage source={{ uri: imgUrl }} style={styles.packageImg} resizeMode="cover" />
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                      <Text style={styles.packagePriceText}>{formatNaira(pkg.price)}</Text>
+                      {includedItems.length > 0 && (
+                        <View style={styles.packageServicesList}>
+                          {includedItems.map((itemText, sIdx) => (
+                            <View key={sIdx} style={styles.packageServiceItem}>
+                              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                                <Circle cx="12" cy="12" r="10" fill="rgba(0, 8, 20, 0.96)" />
+                                <Path
+                                  d="M8 12.5L10.5 15L16 9.5"
+                                  stroke="#FFFFFF"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </Svg>
+                              <Text style={styles.packageServiceName}>{itemText}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
                     </View>
-                  ))}
-                </View>
-
-                {/* Page 2: Transformation & Styling Results */}
-                <View style={[styles.packageImagesGrid, { width: packageWidth || (SCREEN_WIDTH - 64) }]}>
-                  {GALLERY_IMAGES.slice(0, 4).map((img, index) => (
-                    <View key={`p2-${index}`} style={styles.packageImageCard}>
-                      <SafeImage source={img} style={styles.packageImg} resizeMode="cover" />
-                    </View>
-                  ))}
-                </View>
+                  );
+                })}
               </ScrollView>
             </View>
 
-            {/* Carousel 2-Dots Indicator */}
-            <View style={styles.packageDotsContainer}>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => {
-                  setActivePackageDot(0);
-                  packageCarouselRef.current?.scrollTo({ x: 0, animated: true });
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <View
-                  style={[
-                    styles.packageDot,
-                    activePackageDot === 0
-                      ? styles.packageDotActive
-                      : styles.packageDotInactive,
-                  ]}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => {
-                  const w = packageWidth || (SCREEN_WIDTH - 64);
-                  setActivePackageDot(1);
-                  packageCarouselRef.current?.scrollTo({ x: w, animated: true });
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <View
-                  style={[
-                    styles.packageDot,
-                    activePackageDot === 1
-                      ? styles.packageDotActive
-                      : styles.packageDotInactive,
-                  ]}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* Package Price */}
-            <Text style={styles.packagePriceText}>₦12,500</Text>
-
-            {/* Included Services List */}
-            <View style={styles.packageServicesList}>
-              {[
-                'Hair Cut',
-                'Conditioning & Wash',
-                'Manicure',
-                'Pedicure',
-              ].map((serviceName, sIdx) => (
-                <View key={sIdx} style={styles.packageServiceItem}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                    <Circle cx="12" cy="12" r="10" fill="rgba(0, 8, 20, 0.96)" />
-                    <Path
-                      d="M8 12.5L10.5 15L16 9.5"
-                      stroke="#FFFFFF"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+            {livePackages.length > 1 && (
+              <View style={styles.packageDotsContainer}>
+                {livePackages.map((pkg, idx) => (
+                  <TouchableOpacity
+                    key={pkg.id}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      const w = packageWidth || SCREEN_WIDTH - 64;
+                      setActivePackageDot(idx);
+                      packageCarouselRef.current?.scrollTo({ x: w * idx, animated: true });
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <View
+                      style={[
+                        styles.packageDot,
+                        activePackageDot === idx ? styles.packageDotActive : styles.packageDotInactive,
+                      ]}
                     />
-                  </Svg>
-                  <Text style={styles.packageServiceName}>{serviceName}</Text>
-                </View>
-              ))}
-            </View>
-
-            {/* More Contents Row: "6+ Services" and "See All" */}
-            <View style={styles.packageMoreRow}>
-              <Text style={styles.packageMoreCount}>6+ Services</Text>
-              <TouchableOpacity style={styles.packageSeeAllBtn} activeOpacity={0.7}>
-                <Text style={styles.packageSeeAllText}>See All</Text>
-                <ChevronDown size={18} color="rgba(26, 130, 255, 0.9)" />
-              </TouchableOpacity>
-            </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
         ) : (
-          /* ── About Style Tab View (Figma: description card with cut time, maintenance, audience, types) ── */
+          /* ── About Style Tab View (100% Real Backend Description & Optional Specs) ── */
           <View style={styles.aboutContainer}>
-            <TextSkeleton loading={isSkeletonLoading} width="96%" height={40} borderRadius={6} style={{ marginBottom: 12 }}>
+            <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width="96%" height={40} borderRadius={6} style={{ marginBottom: 12 }}>
               <Text style={styles.aboutDescriptionText}>
-                {styleName} is a premium service treatment crafted with high precision and care at {salonName}.
+                {liveService?.description?.trim()
+                  ? liveService.description.trim()
+                  : `${styleName} offered by ${salonName}${salonLocation ? ` in ${salonLocation}` : ''}.`}
               </Text>
             </TextSkeleton>
 
-            {/* Cut Time */}
-            <View style={styles.aboutSpecRow}>
-              <View style={styles.aboutSpecIconCircle}>
-                <Timer size={18} color="#141B34" strokeWidth={1.8} />
+            {/* Cut / Service Time */}
+            {(liveService?.service_time_details?.trim() || duration) ? (
+              <View style={styles.aboutSpecRow}>
+                <View style={styles.aboutSpecIconCircle}>
+                  <Timer size={18} color="#141B34" strokeWidth={1.8} />
+                </View>
+                <View style={styles.aboutSpecTextCol}>
+                  <Text style={styles.aboutSpecTitle}>Service time</Text>
+                  <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width={160} height={24} borderRadius={4}>
+                    <Text style={styles.aboutSpecDesc}>
+                      {liveService?.service_time_details?.trim() || duration}
+                    </Text>
+                  </TextSkeleton>
+                </View>
               </View>
-              <View style={styles.aboutSpecTextCol}>
-                <Text style={styles.aboutSpecTitle}>Cut time</Text>
-                <TextSkeleton loading={isSkeletonLoading} width={160} height={52} borderRadius={4}>
-                  <Text style={styles.aboutSpecDesc}>
-                    1hr High ponytail{'\n'}1:30hr Loose loc fall{'\n'}3hr Patterned braid base
-                  </Text>
-                </TextSkeleton>
-              </View>
-            </View>
+            ) : null}
 
-            {/* Maintenance */}
-            <View style={styles.aboutSpecRow}>
-              <View style={styles.aboutSpecIconCircle}>
-                <Scissors size={18} color="#141B34" strokeWidth={1.8} />
+            {/* Maintenance (shown only when BO provided it) */}
+            {liveService?.maintenance?.trim() ? (
+              <View style={styles.aboutSpecRow}>
+                <View style={styles.aboutSpecIconCircle}>
+                  <Scissors size={18} color="#141B34" strokeWidth={1.8} />
+                </View>
+                <View style={styles.aboutSpecTextCol}>
+                  <Text style={styles.aboutSpecTitle}>Maintenance</Text>
+                  <Text style={styles.aboutSpecDesc}>{liveService.maintenance.trim()}</Text>
+                </View>
               </View>
-              <View style={styles.aboutSpecTextCol}>
-                <Text style={styles.aboutSpecTitle}>Maintenance</Text>
-                <TextSkeleton loading={isSkeletonLoading} width={150} height={18} borderRadius={4}>
-                  <Text style={styles.aboutSpecDesc}>2-4 weeks before change</Text>
-                </TextSkeleton>
-              </View>
-            </View>
+            ) : null}
 
             {/* Who is this style for? */}
-            <View style={styles.aboutSpecRow}>
-              <View style={styles.aboutSpecIconCircle}>
-                <Users size={18} color="#141B34" strokeWidth={1.8} />
-              </View>
-              <View style={styles.aboutSpecTextCol}>
-                <Text style={styles.aboutSpecTitle}>Who is this style for?</Text>
-                <TextSkeleton loading={isSkeletonLoading} width={180} height={52} borderRadius={4}>
+            {(liveService?.audience?.trim() || liveService?.business_gender?.trim()) ? (
+              <View style={styles.aboutSpecRow}>
+                <View style={styles.aboutSpecIconCircle}>
+                  <Users size={18} color="#141B34" strokeWidth={1.8} />
+                </View>
+                <View style={styles.aboutSpecTextCol}>
+                  <Text style={styles.aboutSpecTitle}>Who is this style for?</Text>
                   <Text style={styles.aboutSpecDesc}>
-                    Male and Female Adult{'\n'}Male and Female Teenagers{'\n'}Male and Female Kids
+                    {liveService?.audience?.trim() || liveService?.business_gender?.trim()}
                   </Text>
-                </TextSkeleton>
+                </View>
               </View>
-            </View>
+            ) : null}
 
-            {/* Style Types */}
-            <View style={styles.aboutSpecRow}>
-              <View style={styles.aboutSpecIconCircle}>
-                <Sparkles size={18} color="#141B34" strokeWidth={1.8} />
+            {/* Style Types (shown only when BO provided it) */}
+            {liveService?.style_types?.trim() ? (
+              <View style={styles.aboutSpecRow}>
+                <View style={styles.aboutSpecIconCircle}>
+                  <Sparkles size={18} color="#141B34" strokeWidth={1.8} />
+                </View>
+                <View style={styles.aboutSpecTextCol}>
+                  <Text style={styles.aboutSpecTitle}>Style types</Text>
+                  <Text style={styles.aboutSpecDesc}>{liveService.style_types.trim()}</Text>
+                </View>
               </View>
-              <View style={styles.aboutSpecTextCol}>
-                <Text style={styles.aboutSpecTitle}>Style types</Text>
-                <TextSkeleton loading={isSkeletonLoading} width={220} height={52} borderRadius={4}>
-                  <Text style={styles.aboutSpecDesc}>
-                    High ponytail (3 inches){'\n'}Loose loc fall (5 inches){'\n'}Patterned braid base - 7 inches (Premium)
-                  </Text>
-                </TextSkeleton>
+            ) : null}
+          </View>
+        )}
+
+        {/* ─── 5. Real Salon & Staff Gallery (hidden cleanly if none uploaded yet) ─── */}
+        {liveGallery.length > 0 && (
+          <View style={styles.gallerySection}>
+            <Text style={styles.sectionHeaderTitle}>Gallery</Text>
+            <View style={styles.galleryGrid}>
+              <View style={styles.galleryColumn}>
+                {liveGallery.filter((_, i) => i % 2 === 0).map((imgUrl, idx) => (
+                  <TouchableOpacity
+                    key={`left-${idx}`}
+                    style={styles.galleryCard}
+                    activeOpacity={0.88}
+                    onPress={() => {
+                      const originalIndex = liveGallery.indexOf(imgUrl);
+                      const items = liveGallery.map((u, i) => ({
+                        image: u,
+                        title: `${salonName} • Photo ${i + 1}`,
+                        price: stylePrice,
+                        duration,
+                        rating: rating || 'New',
+                      }));
+                      previewStore.setPreviewImages(liveGallery, `${salonName} Gallery`, items, originalIndex);
+                      safeRouter.push({
+                        pathname: '/professional/gallery-preview',
+                        params: { index: originalIndex, initialIndex: originalIndex, source: 'gallery', title: `${salonName} Gallery` },
+                      } as any);
+                    }}
+                  >
+                    <SafeImage source={{ uri: imgUrl }} style={styles.galleryImage} resizeMode="cover" />
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={styles.galleryColumn}>
+                {liveGallery.filter((_, i) => i % 2 === 1).map((imgUrl, idx) => (
+                  <TouchableOpacity
+                    key={`right-${idx}`}
+                    style={styles.galleryCard}
+                    activeOpacity={0.88}
+                    onPress={() => {
+                      const originalIndex = liveGallery.indexOf(imgUrl);
+                      const items = liveGallery.map((u, i) => ({
+                        image: u,
+                        title: `${salonName} • Photo ${i + 1}`,
+                        price: stylePrice,
+                        duration,
+                        rating: rating || 'New',
+                      }));
+                      previewStore.setPreviewImages(liveGallery, `${salonName} Gallery`, items, originalIndex);
+                      safeRouter.push({
+                        pathname: '/professional/gallery-preview',
+                        params: { index: originalIndex, initialIndex: originalIndex, source: 'gallery', title: `${salonName} Gallery` },
+                      } as any);
+                    }}
+                  >
+                    <SafeImage source={{ uri: imgUrl }} style={styles.galleryImage} resizeMode="cover" />
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
           </View>
         )}
 
-        {/* ─── 5. Gallery Section (Figma: 2 columns x 3 rows grid of cards) ─── */}
-        <View style={styles.gallerySection}>
-          <Text style={styles.sectionHeaderTitle}>Gallery</Text>
-          <View style={styles.galleryGrid}>
-            <View style={styles.galleryColumn}>
-              {GALLERY_IMAGES.filter((_, i) => i % 2 === 0).map((img, idx) => (
-                <TouchableOpacity
-                  key={`left-${idx}`}
-                  style={styles.galleryCard}
-                  activeOpacity={0.88}
-                  onPress={() => {
-                    const originalIndex = GALLERY_IMAGES.indexOf(img);
-                    const styleGalleryItems = [
-                      { image: GALLERY_IMAGES[0], title: `${styleName} - Angle View`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[1], title: `${styleName} - Close-up`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[2], title: `${styleName} - Finished Result`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[3], title: `${styleName} - Side Profile`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[4], title: `${styleName} - Detailed Texture`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[5], title: `${styleName} - Back View`, price: stylePrice, duration: duration, rating: rating },
-                    ];
-                    previewStore.setPreviewImages(GALLERY_IMAGES, `${styleName} Gallery`, styleGalleryItems, originalIndex);
-                    safeRouter.push({
-                      pathname: '/professional/gallery-preview',
-                      params: { index: originalIndex, initialIndex: originalIndex, source: 'gallery', title: `${styleName} Gallery` },
-                    } as any);
-                  }}
-                >
-                  <SafeImage source={img} style={styles.galleryImage} resizeMode="cover" />
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={styles.galleryColumn}>
-              {GALLERY_IMAGES.filter((_, i) => i % 2 === 1).map((img, idx) => (
-                <TouchableOpacity
-                  key={`right-${idx}`}
-                  style={styles.galleryCard}
-                  activeOpacity={0.88}
-                  onPress={() => {
-                    const originalIndex = GALLERY_IMAGES.indexOf(img);
-                    const styleGalleryItems = [
-                      { image: GALLERY_IMAGES[0], title: `${styleName} - Angle View`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[1], title: `${styleName} - Close-up`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[2], title: `${styleName} - Finished Result`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[3], title: `${styleName} - Side Profile`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[4], title: `${styleName} - Detailed Texture`, price: stylePrice, duration: duration, rating: rating },
-                      { image: GALLERY_IMAGES[5], title: `${styleName} - Back View`, price: stylePrice, duration: duration, rating: rating },
-                    ];
-                    previewStore.setPreviewImages(GALLERY_IMAGES, `${styleName} Gallery`, styleGalleryItems, originalIndex);
-                    safeRouter.push({
-                      pathname: '/professional/gallery-preview',
-                      params: { index: originalIndex, initialIndex: originalIndex, source: 'gallery', title: `${styleName} Gallery` },
-                    } as any);
-                  }}
-                >
-                  <SafeImage source={img} style={styles.galleryImage} resizeMode="cover" />
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </View>
-
-        {/* ─── 6. Reviews Section (Figma: Reviews Header + Forward Arrow + 3 Review Cards) ─── */}
+        {/* ─── 6. Real Customer Reviews Section ─── */}
         <View style={styles.reviewsSection}>
           <View style={styles.reviewsHeaderRow}>
-            <Text style={styles.sectionHeaderTitle}>Reviews</Text>
-            <TouchableOpacity
-              style={styles.reviewForwardCircle}
-              activeOpacity={0.8}
-              onPress={() => safeRouter.push('/professional/reviews' as any)}
-            >
-              <ArrowRight size={20} color="rgba(0, 8, 20, 0.96)" strokeWidth={1.8} />
-            </TouchableOpacity>
+            <Text style={styles.sectionHeaderTitle}>
+              Reviews {liveReviewsCount > 0 ? `(${liveReviewsCount})` : ''}
+            </Text>
+            {liveReviews.length > 0 && (
+              <TouchableOpacity
+                style={styles.reviewForwardCircle}
+                activeOpacity={0.8}
+                onPress={() =>
+                  safeRouter.push({
+                    pathname: '/professional/reviews',
+                    params: { serviceId, salonId, serviceName: styleName },
+                  } as any)
+                }
+              >
+                <ArrowRight size={20} color="rgba(0, 8, 20, 0.96)" strokeWidth={1.8} />
+              </TouchableOpacity>
+            )}
           </View>
 
-          <View style={styles.reviewsList}>
-            {REVIEWS_DATA.map((rev) => (
-              <View key={rev.id} style={styles.reviewCard}>
-                <SafeImage source={rev.avatar} style={styles.reviewAvatar} resizeMode="cover" />
-                <View style={styles.reviewBody}>
-                  {/* Name + Dot + Stars */}
-                  <View style={styles.reviewNameRow}>
-                    <Text style={styles.reviewerName}>{rev.name}</Text>
-                    <View style={styles.nameDot} />
-                    {renderStars(rev.rating)}
+          {liveReviews.length === 0 ? (
+            <View style={[styles.reviewCard, { justifyContent: 'center', paddingVertical: 20 }]}>
+              <Text style={styles.reviewCommentText}>
+                No reviews yet. Completed client reviews for this service will appear here.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.reviewsList}>
+              {liveReviews.slice(0, 5).map((rev) => {
+                const createdDate = rev.created_at ? new Date(rev.created_at) : null;
+                const dateStr = createdDate && !isNaN(createdDate.getTime())
+                  ? createdDate.toLocaleDateString()
+                  : '';
+                return (
+                  <View key={rev.id} style={styles.reviewCard}>
+                    {rev.client_image ? (
+                      <SafeImage source={{ uri: rev.client_image }} style={styles.reviewAvatar} resizeMode="cover" />
+                    ) : (
+                      <View
+                        style={[
+                          styles.reviewAvatar,
+                          {
+                            backgroundColor: '#000814',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 14 }}>
+                          {(rev.client || 'C').slice(0, 1).toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.reviewBody}>
+                      <View style={styles.reviewNameRow}>
+                        <Text style={styles.reviewerName}>{rev.client || 'Verified Customer'}</Text>
+                        <View style={styles.nameDot} />
+                        {renderStars(Number(rev.rating || 5))}
+                      </View>
+                      <Text style={styles.reviewCommentText}>{rev.comment || 'Great service!'}</Text>
+                      {dateStr ? (
+                        <View style={styles.reviewTimeRow}>
+                          <Text style={styles.reviewTimeText}>{dateStr}</Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
-
-                  {/* Comment */}
-                  <Text style={styles.reviewCommentText}>{rev.comment}</Text>
-
-                  {/* Time and Date */}
-                  <View style={styles.reviewTimeRow}>
-                    <Text style={styles.reviewTimeText}>{rev.time}</Text>
-                    <View style={styles.timeDot} />
-                    <Text style={styles.reviewTimeText}>{rev.date}</Text>
-                  </View>
-                </View>
-              </View>
-            ))}
-          </View>
+                );
+              })}
+            </View>
+          )}
         </View>
       </ScrollView>
 
       {/* ─── 7. Sticky Bottom Action Bar (Figma: height 65px, padding: 8px 16px, gap: 32px) ─── */}
       <View style={[styles.bottomBar, { paddingBottom: getSafeBottomPadding(insets, 16, 8) }]}>
         <View style={styles.bottomPriceCol}>
-          <TextSkeleton loading={isSkeletonLoading} width={100} height={20} borderRadius={4}>
+          <TextSkeleton loading={isSkeletonLoading || isFetchingDetails} width={100} height={20} borderRadius={4}>
             <Text style={styles.bottomPriceValue}>{stylePrice}</Text>
           </TextSkeleton>
           <Text style={styles.bottomSubtext}>Free Cancellation</Text>
@@ -823,12 +884,14 @@ export default function SelectedStyleScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* ─── 1:1 Figma Suggested Add-Ons Bottom Sheet Modal ─── */}
+      {/* ─── Real Backend Suggested Add-Ons Bottom Sheet Modal ─── */}
       <SuggestedAddOnsModal
         visible={isAddOnsModalVisible}
-        basePrice={parsePrice(stylePrice, matchedService?.numericPrice || 14200)}
+        basePrice={numericPrice}
         serviceId={serviceId}
         salonId={salonId}
+        addons={liveAddons}
+        serviceFallbackImage={topSalonImages[0]}
         initialSelectedIds={bookingStore.getSelectedIds()}
         onClose={() => setIsAddOnsModalVisible(false)}
         onConfirm={handleSuggestedAddOnsConfirm}
@@ -913,8 +976,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: 11,
-    rowGap: 27,
-    justifyContent: 'space-between',
+    rowGap: 14,
+    justifyContent: 'flex-start',
   },
   salonGridImageWrapper: {
     width: '31%',

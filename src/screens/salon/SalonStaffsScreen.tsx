@@ -75,35 +75,56 @@ const STAFF_PROFILES = [
   },
 ];
 
+import { trendApi } from '../../api/trendApi';
+
 export const SalonStaffsScreen = () => {
   const params = useLocalSearchParams();
   const safeRouter = useSafeRouter();
   const insets = useSafeAreaInsets();
 
-  const salonId = (params.salonId || params.id || 'salon2') as string;
+  const salonId = (params.salonId || params.id || '') as string;
+  const [liveStaff, setLiveStaff] = React.useState<any[]>([]);
+  const [liveSalonName, setLiveSalonName] = React.useState<string>('');
+  const [liveSalonLogo, setLiveSalonLogo] = React.useState<string>('');
+
+  React.useEffect(() => {
+    let active = true;
+    if (!salonId) return;
+    trendApi.businesses
+      .getById(salonId)
+      .then((res) => {
+        if (!active || !res.ok || !res.data) return;
+        if (res.data.name) setLiveSalonName(res.data.name);
+        if (Array.isArray(res.data.photos) && res.data.photos[0]) setLiveSalonLogo(res.data.photos[0]);
+        if (Array.isArray(res.data.staff)) setLiveStaff(res.data.staff);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [salonId]);
 
   const salon = useMemo(() => {
-    const found = MOCK_SALONS.find((s) => s.id === salonId);
-    if (found) return found;
     return {
       id: salonId,
-      name: (params.name as string) || 'Luminous Lux',
+      name: liveSalonName || (params.name as string) || 'TREND Salon',
+      images: liveSalonLogo ? [liveSalonLogo] : [],
     };
-  }, [salonId, params]);
+  }, [salonId, params, liveSalonName, liveSalonLogo]);
 
   const staffMembers = useMemo<SalonStaffMember[]>(() => {
-    return STAFF_PROFILES.map((st, idx) => ({
-      id: `staff_${salon.id}_${idx + 1}`,
-      name: st.name,
-      role: st.role,
-      experience: st.experience,
+    return liveStaff.map((st: any) => ({
+      id: String(st.id),
+      name: String(st.name || 'Specialist'),
+      role: String(st.title || 'Specialist'),
+      experience: '',
       salonName: salon.name,
-      rating: st.rating,
-      reviews: st.reviews,
-      image: st.image,
-      available: st.available,
+      rating: st.rating != null ? String(st.rating) : 'New',
+      reviews: st.reviews_count ? `${st.reviews_count} Reviews` : 'No reviews yet',
+      image: st.image ? { uri: st.image } : null,
+      available: true,
     }));
-  }, [salon]);
+  }, [liveStaff, salon.name]);
 
   const headerTitle = `${salon.name} Staff`;
 
