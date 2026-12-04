@@ -648,25 +648,28 @@ export function PaymentsPage({
           {/* TAB 1: PAYMENT VERIFICATION QUEUE */}
           {ledgerView === 'payments' && (
             <div tabIndex={0} role="region" aria-label="Payment verification queue" className="table-scroll-region">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[1040px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Date
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Salon
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Payer / Kind
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Payer
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Payment Type
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Amount (₦)
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       TREND {pct}% Fee
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Status
                     </th>
                     <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
@@ -677,7 +680,7 @@ export function PaymentsPage({
                 <tbody className="divide-y divide-outline font-body text-body-md">
                   {filteredPayments.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-xl text-on-surface-variant">
+                      <td colSpan={8} className="py-xl text-on-surface-variant">
                         No payment records match this filter.
                       </td>
                     </tr>
@@ -692,27 +695,25 @@ export function PaymentsPage({
                             : 'bg-error-container text-on-error-container';
                       return (
                         <tr key={p.id}>
-                          <td className="py-md pr-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                          <td className="py-md pr-lg text-on-surface-variant tabular-nums whitespace-nowrap">
                             {formatShortDate(p.created_at)}
                           </td>
-                          <td className="py-md pr-md text-on-surface font-medium">
+                          <td className="py-md pr-lg text-on-surface font-medium whitespace-nowrap">
                             {p.business_name || '—'}
                           </td>
-                          <td className="py-md pr-md">
-                            <div className="flex flex-col">
-                              <span className="text-on-surface">{p.payer_name || 'Unknown'}</span>
-                              <span className="text-body-sm text-on-surface-variant capitalize">
-                                {p.kind.replace('_', ' ')} • {p.method}
-                              </span>
-                            </div>
+                          <td className="py-md pr-lg text-on-surface whitespace-nowrap">
+                            {p.payer_name || 'Unknown'}
                           </td>
-                          <td className="py-md pr-md text-right font-label text-label-md text-on-surface tabular-nums">
+                          <td className="py-md pr-lg text-body-sm text-on-surface-variant capitalize whitespace-nowrap">
+                            {p.kind.replace('_', ' ')} • {p.method}
+                          </td>
+                          <td className="py-md pr-lg text-right font-label text-label-md text-on-surface tabular-nums whitespace-nowrap">
                             {formatNaira(p.amount)}
                           </td>
-                          <td className="py-md pr-md text-right text-on-surface-variant tabular-nums">
+                          <td className="py-md pr-lg text-right text-on-surface-variant tabular-nums whitespace-nowrap">
                             {formatNaira(fee)}
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm capitalize ${statusPill}`}
                             >
@@ -772,25 +773,34 @@ export function PaymentsPage({
               </div>
 
               <div tabIndex={0} role="region" aria-label="Salon payout balances and bank wallets" className="table-scroll-region">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full min-w-[1280px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-outline">
-                      <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
                         Salon &amp; Owner
                       </th>
-                      <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                        Bank Name, Number &amp; Type
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
+                        Bank Name
                       </th>
-                      <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
+                        Account Number
+                      </th>
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
+                        Account Name
+                      </th>
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
+                        Bank Type
+                      </th>
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
                         Commission Tier
                       </th>
-                      <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right whitespace-nowrap">
                         Confirmed / Fee
                       </th>
-                      <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                      <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right whitespace-nowrap">
                         Payable / Settled
                       </th>
-                      <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                      <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right whitespace-nowrap">
                         Contact &amp; Payout
                       </th>
                     </tr>
@@ -798,7 +808,7 @@ export function PaymentsPage({
                   <tbody className="divide-y divide-outline font-body text-body-md">
                     {displayedPayoutsDue.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-xl text-on-surface-variant">
+                        <td colSpan={9} className="py-xl text-on-surface-variant">
                           {walletFilter === 'missing'
                             ? 'All salons have linked payout bank accounts.'
                             : walletFilter === 'payable'
@@ -809,7 +819,7 @@ export function PaymentsPage({
                     ) : (
                       displayedPayoutsDue.map((row) => (
                         <tr key={row.business_id}>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg min-w-[200px]">
                             <div className="flex flex-col">
                               <span className="font-medium text-on-surface">{row.business_name}</span>
                               <span className="text-body-sm text-on-surface-variant">
@@ -822,49 +832,60 @@ export function PaymentsPage({
                               )}
                             </div>
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg whitespace-nowrap">
                             {row.bank_connected ? (
-                              <div className="flex flex-col gap-[2px]">
-                                <div className="flex items-center gap-xs flex-wrap">
-                                  <span className="inline-flex items-center gap-xs font-label text-label-sm text-success">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-success" />
-                                    {row.bank_name}
-                                  </span>
-                                  {row.bank_type && (
-                                    <span className="px-xs py-[1px] rounded-full bg-surface-muted text-on-surface font-label text-[10px]">
-                                      {row.bank_type}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-xs">
-                                  <span className="font-mono text-[13px] font-semibold text-on-surface tabular-nums">
-                                    {row.account_number}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      copyAccountNumber(row.business_id, row.account_number || '')
-                                    }
-                                    title="Copy account number"
-                                    className="text-on-surface-variant hover:text-primary inline-flex items-center"
-                                  >
-                                    <span className="material-symbols-outlined text-[14px]">
-                                      {copiedId === row.business_id ? 'check' : 'content_copy'}
-                                    </span>
-                                  </button>
-                                </div>
-                                <span className="text-body-sm text-on-surface-variant">
-                                  {row.account_name}
-                                </span>
-                              </div>
+                              <span className="inline-flex items-center gap-xs font-label text-label-sm text-success">
+                                <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
+                                {row.bank_name}
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
-                                <span className="w-1.5 h-1.5 rounded-full bg-warning" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
                                 Missing Payout Wallet
                               </span>
                             )}
                           </td>
-                          <td className="py-md pr-md whitespace-nowrap">
+                          <td className="py-md pr-lg whitespace-nowrap">
+                            {row.bank_connected && row.account_number ? (
+                              <div className="inline-flex items-center gap-xs">
+                                <span className="font-mono text-[13px] font-semibold text-on-surface tabular-nums tracking-wide">
+                                  {row.account_number}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyAccountNumber(row.business_id, row.account_number || '')
+                                  }
+                                  title="Copy account number"
+                                  aria-label={`Copy account number ${row.account_number}`}
+                                  className="text-on-surface-variant hover:text-primary inline-flex items-center p-xs rounded hover:bg-surface-muted transition-colors"
+                                >
+                                  <span className="material-symbols-outlined text-[15px]">
+                                    {copiedId === row.business_id ? 'check' : 'content_copy'}
+                                  </span>
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-on-surface-variant">—</span>
+                            )}
+                          </td>
+                          <td className="py-md pr-lg whitespace-nowrap">
+                            {row.bank_connected && row.account_name ? (
+                              <span className="text-on-surface font-medium">{row.account_name}</span>
+                            ) : (
+                              <span className="text-on-surface-variant">—</span>
+                            )}
+                          </td>
+                          <td className="py-md pr-lg whitespace-nowrap">
+                            {row.bank_connected && row.bank_type ? (
+                              <span className="inline-flex items-center px-sm py-xs rounded-full bg-surface-muted text-on-surface font-label text-label-sm">
+                                {row.bank_type}
+                              </span>
+                            ) : (
+                              <span className="text-on-surface-variant">—</span>
+                            )}
+                          </td>
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
                                 row.in_free_trial
@@ -875,7 +896,7 @@ export function PaymentsPage({
                               {row.tier_label || `${row.effective_commission_pct ?? pct}%`}
                             </span>
                           </td>
-                          <td className="py-md pr-md text-right tabular-nums whitespace-nowrap">
+                          <td className="py-md pr-lg text-right tabular-nums whitespace-nowrap">
                             <div className="flex flex-col items-end">
                               <span className="text-on-surface">
                                 {formatNaira(row.confirmed_transfers)}
@@ -885,7 +906,7 @@ export function PaymentsPage({
                               </span>
                             </div>
                           </td>
-                          <td className="py-md pr-md text-right tabular-nums whitespace-nowrap">
+                          <td className="py-md pr-lg text-right tabular-nums whitespace-nowrap">
                             <div className="flex flex-col items-end">
                               <span className="font-label text-label-md text-on-surface">
                                 {formatNaira(row.payable_amount)}
@@ -944,25 +965,28 @@ export function PaymentsPage({
           {/* TAB 3: SETTLEMENT HISTORY */}
           {ledgerView === 'settlements' && (
             <div tabIndex={0} role="region" aria-label="Payout settlement history" className="table-scroll-region">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[920px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
                       Date
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
                       Salon
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Destination Bank
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
+                      Bank Name
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
+                      Account Number
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
                       Reference
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right whitespace-nowrap">
                       Amount Settled
                     </th>
-                    <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase whitespace-nowrap">
                       Status
                     </th>
                   </tr>
@@ -970,29 +994,32 @@ export function PaymentsPage({
                 <tbody className="divide-y divide-outline font-body text-body-md">
                   {(!data?.settlements || data.settlements.length === 0) ? (
                     <tr>
-                      <td colSpan={6} className="py-xl text-on-surface-variant">
+                      <td colSpan={7} className="py-xl text-on-surface-variant">
                         No salon payout settlements have been recorded yet.
                       </td>
                     </tr>
                   ) : (
                     data.settlements.map((s) => (
                       <tr key={s.id}>
-                        <td className="py-md pr-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                        <td className="py-md pr-lg text-on-surface-variant tabular-nums whitespace-nowrap">
                           {formatShortDate(s.created_at)}
                         </td>
-                        <td className="py-md pr-md font-medium text-on-surface">
+                        <td className="py-md pr-lg font-medium text-on-surface whitespace-nowrap">
                           {s.business_name || s.business_id}
                         </td>
-                        <td className="py-md pr-md text-on-surface-variant">
-                          {s.bank_name ? `${s.bank_name} • ${s.account_number}` : 'Manual transfer'}
+                        <td className="py-md pr-lg text-on-surface whitespace-nowrap">
+                          {s.bank_name || 'Manual transfer'}
                         </td>
-                        <td className="py-md pr-md font-mono text-[12px] text-on-surface">
+                        <td className="py-md pr-lg font-mono text-[13px] text-on-surface tabular-nums whitespace-nowrap">
+                          {s.account_number || '—'}
+                        </td>
+                        <td className="py-md pr-lg font-mono text-[12px] text-on-surface whitespace-nowrap">
                           {s.reference || '—'}
                         </td>
-                        <td className="py-md pr-md text-right font-label text-label-md text-success tabular-nums">
+                        <td className="py-md pr-lg text-right font-label text-label-md text-success tabular-nums whitespace-nowrap">
                           {formatNaira(s.amount)}
                         </td>
-                        <td className="py-md">
+                        <td className="py-md whitespace-nowrap">
                           <span className="inline-flex items-center px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm capitalize">
                             {s.status}
                           </span>

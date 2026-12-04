@@ -343,16 +343,16 @@ export function SystemHealthPage({
           </header>
 
           <div tabIndex={0} role="region" aria-label="API endpoints table" className="table-scroll-region">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[520px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-outline">
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase">
                     Endpoint
                   </th>
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase text-right">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
                     Calls
                   </th>
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase text-right">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
                     P95
                   </th>
                   <th className="pb-sm font-label text-label-sm text-on-surface-variant uppercase text-right">
@@ -413,19 +413,19 @@ export function SystemHealthPage({
           </header>
 
           <div tabIndex={0} role="region" aria-label="Frontend client errors" className="table-scroll-region">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-outline">
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase">
                     Error Message
                   </th>
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase">
                     Platform
                   </th>
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase">
                     Screen
                   </th>
-                  <th className="pb-sm pr-sm font-label text-label-sm text-on-surface-variant uppercase text-right">
+                  <th className="pb-sm pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
                     Users
                   </th>
                   <th className="pb-sm font-label text-label-sm text-on-surface-variant uppercase text-right">

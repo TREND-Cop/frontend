@@ -17,7 +17,7 @@ export default function SignInRoute() {
           }
           if (screen === 'ForgotPassword') safeRouter.push('/forgot-password');
           if (screen === 'SignUpScreen') safeRouter.push('/sign-up');
-          if (screen === 'TermsScreen') console.log('TODO: Terms screen');
+          if (screen === 'TermsScreen') safeRouter.push('/terms-policy' as any);
         },
         goBack: () => safeRouter.back(),
       }}

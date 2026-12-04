@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeRouter } from '../../utils/safeNavigation';
@@ -9,6 +9,7 @@ import { NativeDockSpacer } from '../../components/ui/NativeDockSpacer';
 import { previewStore } from '../../utils/previewStore';
 import { SafeImage } from '../../components/ui/SafeImage';
 import { shareStore } from '../../utils/shareStore';
+import { trendApi, extractArray } from '../../api/trendApi';
 
 interface ReviewItem {
   id: string;
@@ -25,53 +26,60 @@ interface ReviewItem {
 export default function BisolaReviewsScreen() {
   const safeRouter = useSafeRouter();
   const params = useLocalSearchParams();
-  const specialistId = (params.id as string) || 'p1';
+  const serviceId = (params.serviceId as string) || '';
+  const salonId = (params.salonId as string) || '';
+  const specialistId = (params.id as string) || '';
   const headerTitle =
     (params.title as string) ||
-    (params.name ? `${params.name} Reviews` : params.salonName ? `${params.salonName} Review` : 'Reviews');
+    (params.serviceName
+      ? `${params.serviceName} Reviews`
+      : params.name
+        ? `${params.name} Reviews`
+        : params.salonName
+          ? `${params.salonName} Reviews`
+          : 'Reviews');
 
-  const reviewsList: ReviewItem[] = [
-    {
-      id: '1',
-      name: 'Samuel Obanuju',
-      avatar: { uri: 'https://images.unsplash.com/photo-1531123897727-8f129e1bf98c?w=200&q=80' },
-      comment: 'The service was premium, love the good work guys keep it up.',
-      stars: 4,
-      hasHalfStar: true,
-      time: '12:04:20',
-      date: '12/02/2026',
-    },
-    {
-      id: '2',
-      name: 'Jessica Amadi',
-      avatar: { uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80' },
-      comment: 'The service was premium, love the good work guys keep it up.',
-      stars: 4,
-      hasHalfStar: true,
-      time: '12:04:20',
-      date: '12/02/2026',
-    },
-    {
-      id: '3',
-      name: 'Fabulous Jude',
-      avatar: { uri: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80' },
-      comment: 'The service was premium, love the good work guys keep it up.',
-      stars: 5,
-      hasHalfStar: false,
-      time: '12:04:20',
-      date: '12/02/2026',
-    },
-    {
-      id: '4',
-      name: 'Samuel Obanuju',
-      avatar: require('../../../assets/images/lady.jpg'),
-      comment: 'The service was premium, love the good work guys keep it up.',
-      stars: 4,
-      hasHalfStar: true,
-      time: '12:04:20',
-      date: '12/02/2026',
-    },
-  ];
+  const [reviewsList, setReviewsList] = useState<ReviewItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        let rows: any[] = [];
+        if (serviceId) {
+          const res = await trendApi.services.getReviews(serviceId);
+          if (res.ok && res.data) rows = extractArray<any>(res.data, ['reviews']);
+        } else if (salonId) {
+          const res = await trendApi.businesses.getById(salonId);
+          if (res.ok && res.data && Array.isArray(res.data.reviews)) rows = res.data.reviews;
+        }
+        if (!active) return;
+        const mapped: ReviewItem[] = rows.map((r: any, idx: number) => {
+          const ratingVal = Number(r.rating || 5);
+          const created = r.created_at ? new Date(r.created_at) : null;
+          return {
+            id: String(r.id || `rev_${idx}`),
+            name: String(r.client || r.client_name || 'Verified Customer'),
+            avatar: r.client_image ? { uri: r.client_image } : null,
+            comment: String(r.comment || ''),
+            stars: Math.floor(ratingVal),
+            hasHalfStar: ratingVal - Math.floor(ratingVal) >= 0.5,
+            time: created && !isNaN(created.getTime()) ? created.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+            date: created && !isNaN(created.getTime()) ? created.toLocaleDateString() : '',
+          };
+        });
+        setReviewsList(mapped);
+      } catch {
+        if (active) setReviewsList([]);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [serviceId, salonId]);
 
   const handlePreviewAttachment = (attachments: any[], index: number) => {
     previewStore.setPreviewImages(attachments, 'Review Photos', undefined, index);
@@ -121,12 +129,35 @@ export default function BisolaReviewsScreen() {
 
         {/* Reviews List */}
         <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
-          {reviewsList.map((review) => (
-            <View key={review.id} style={styles.reviewItem}>
-              {/* Avatar */}
-              <SafeImage source={review.avatar} style={styles.reviewerAvatar} resizeMode="cover" />
+          {!isLoading && reviewsList.length === 0 ? (
+            <View style={{ padding: 24, borderRadius: 16, backgroundColor: '#F7F7F9', alignItems: 'center', marginTop: 12 }}>
+              <Text style={{ fontSize: 15, fontWeight: '600', color: '#000814', marginBottom: 4 }}>
+                No reviews yet
+              </Text>
+              <Text style={{ fontSize: 13, color: 'rgba(96, 96, 102, 0.96)', textAlign: 'center' }}>
+                Verified customer reviews will appear here after completed appointments.
+              </Text>
+            </View>
+          ) : (
+            reviewsList.map((review) => (
+              <View key={review.id} style={styles.reviewItem}>
+                {/* Avatar */}
+                {review.avatar ? (
+                  <SafeImage source={review.avatar} style={styles.reviewerAvatar} resizeMode="cover" />
+                ) : (
+                  <View
+                    style={[
+                      styles.reviewerAvatar,
+                      { backgroundColor: '#000814', alignItems: 'center', justifyContent: 'center' },
+                    ]}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 14 }}>
+                      {review.name.slice(0, 1).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
 
-              {/* Review Content */}
+                {/* Review Content */}
               <View style={styles.reviewContent}>
                 {/* Header Row: Name on Left, Dot & Stars on Right */}
                 <View style={styles.nameRatingRow}>
@@ -184,7 +215,8 @@ export default function BisolaReviewsScreen() {
                 </View>
               </View>
             </View>
-          ))}
+          ))
+          )}
         </ScrollView>
         <NativeDockSpacer />
       </SafeAreaView>

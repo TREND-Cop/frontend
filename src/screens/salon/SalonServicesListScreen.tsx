@@ -334,7 +334,7 @@ export const SalonServicesListScreen = () => {
   ) as string;
 
   const serviceType = rawServiceType.trim();
-  const salonName = ((params.salonName || params.salon || params.name || 'Luminous Lux') as string).trim();
+  const salonName = ((params.salonName || params.salon || params.name || 'TREND Salon') as string).trim();
   const salonId = ((params.salonId || params.id || 'salon2') as string).trim();
 
   // Dynamic header title

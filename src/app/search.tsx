@@ -29,6 +29,7 @@ import Svg, { Path } from 'react-native-svg';
 import { SafeImage } from '../components/ui/SafeImage';
 import { NativeDockSpacer } from '../components/ui/NativeDockSpacer';
 import { previewStore } from '../utils/previewStore';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { searchHistoryStore } from '../utils/searchHistoryStore';
 import { trackSearch } from '../utils/analytics';
 
@@ -492,36 +493,72 @@ export default function SearchScreen() {
     }
   }, [params.q]);
 
-  // Real-time dynamic search filter across title, location, category, and style
+  const { feedCards: liveFeedCards, salons: liveSalons } = useLiveCatalog();
+
+  const liveSearchCatalog = useMemo<
+    Array<SearchItem & { salonId?: string; salonName?: string; images?: string[] }>
+  >(() => {
+    const svcItems = liveFeedCards.map((c) => ({
+      id: c.serviceId,
+      type: 'service' as const,
+      title: c.title,
+      location: c.location,
+      category: c.category,
+      image: c.image ? { uri: c.image } : null,
+      price: `₦${c.price.toLocaleString()}`,
+      duration: c.duration,
+      rating: c.rating ? c.rating.toFixed(1) : 'New',
+      salonId: c.businessId,
+      salonName: c.salonName,
+      images: c.images,
+    }));
+    const salonItems = liveSalons.map((s) => ({
+      id: `salon-${s.id}`,
+      type: 'salon' as const,
+      title: s.name,
+      location: s.location,
+      category: (s.categories || []).join(', ') || 'Salon',
+      image: s.images?.[0] ? { uri: s.images[0] } : null,
+      hasBadge: Boolean(s.isVerified),
+      badgeText: s.isVerified ? 'Verified Salon' : undefined,
+      rating: s.rating ? s.rating.toFixed(1) : 'New',
+      salonId: s.id,
+      salonName: s.name,
+      images: s.images,
+    }));
+    return [...svcItems, ...salonItems];
+  }, [liveFeedCards, liveSalons]);
+
+  // Real-time dynamic search filter across title, location, category, and salon name
   const filteredResults = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return [];
 
-    // Smart query handling for Trending / Popular / Near You shortcuts:
     if (query === 'trending' || query === 'trending near you' || query === 'trending places' || query === 'trend') {
-      return [...MASTER_SEARCH_CATALOG].sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
+      return [...liveSearchCatalog].sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
     }
     if (query === 'popular' || query === 'popular near you' || query === 'popular places') {
-      return [...MASTER_SEARCH_CATALOG].filter((item) => item.hasBadge || parseFloat(item.rating) >= 4.0 || item.type === 'salon');
+      return [...liveSearchCatalog].filter((item) => item.hasBadge || (parseFloat(item.rating) || 0) >= 4.0 || item.type === 'salon');
     }
     if (query === 'near you' || query === 'near me' || query === 'places near you' || query === 'places near me') {
-      return MASTER_SEARCH_CATALOG.filter((item) => item.type === 'salon');
+      return liveSearchCatalog.filter((item) => item.type === 'salon');
     }
 
-    return MASTER_SEARCH_CATALOG.filter((item) => {
+    return liveSearchCatalog.filter((item) => {
       const matchTitle = item.title.toLowerCase().includes(query);
       const matchLocation = item.location ? item.location.toLowerCase().includes(query) : false;
       const matchCategory = item.category.toLowerCase().includes(query);
-      return matchTitle || matchLocation || matchCategory;
+      const matchSalon = item.salonName ? item.salonName.toLowerCase().includes(query) : false;
+      return matchTitle || matchLocation || matchCategory || matchSalon;
     });
-  }, [searchQuery]);
+  }, [searchQuery, liveSearchCatalog]);
 
   // Recent searches list derived from recentSearchIds
   const recentSearchesList = useMemo(() => {
     return recentSearchIds
-      .map((id) => MASTER_SEARCH_CATALOG.find((item) => item.id === id))
+      .map((id) => liveSearchCatalog.find((item) => item.id === id))
       .filter((item): item is SearchItem => Boolean(item));
-  }, [recentSearchIds]);
+  }, [recentSearchIds, liveSearchCatalog]);
 
   const isSearching = isSearchActive || searchQuery.trim().length > 0;
   const isNotFound = isSearching && searchQuery.trim().length > 0 && filteredResults.length === 0;
@@ -539,17 +576,15 @@ export default function SearchScreen() {
     return () => clearTimeout(timer);
   }, [searchQuery, filteredResults.length]);
 
-  // Dynamically find the salon or service that most closely matches the user's typed query
+  // Dynamically find the live salon or service that most closely matches the user's typed query
   const closestMatch = useMemo<SearchItem | null>(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return null;
+    if (!q || liveSearchCatalog.length === 0) return null;
 
     let bestScore = -1;
     let bestItem: SearchItem | null = null;
 
-    // Search across all catalog items
-    for (const item of MASTER_SEARCH_CATALOG) {
-      // Avoid suggesting exact query string if identical
+    for (const item of liveSearchCatalog) {
       if (item.title.toLowerCase() === q) continue;
 
       const titleSim = computeSimilarity(q, item.title);
@@ -564,8 +599,8 @@ export default function SearchScreen() {
       }
     }
 
-    return bestItem || MASTER_SEARCH_CATALOG[5] || MASTER_SEARCH_CATALOG[0];
-  }, [searchQuery]);
+    return bestItem || liveSearchCatalog[0] || null;
+  }, [searchQuery, liveSearchCatalog]);
 
   // Items to display in active search mode
   const displayItems = useMemo(() => {
@@ -575,30 +610,39 @@ export default function SearchScreen() {
     if (recentSearchesList.length > 0) {
       return recentSearchesList;
     }
-    return MASTER_SEARCH_CATALOG.slice(0, 5);
-  }, [searchQuery, filteredResults, recentSearchesList]);
+    return liveSearchCatalog.slice(0, 6);
+  }, [searchQuery, filteredResults, recentSearchesList, liveSearchCatalog]);
 
-  // Handle item click: track into recent searches and navigate to that particular screen
-  const handleItemPress = (item: SearchItem) => {
+  // Handle item click: track into recent searches and navigate with real IDs & images
+  const handleItemPress = (item: any) => {
     if (isSelectionMode) {
       toggleSelectItem(item.id);
       return;
     }
     searchHistoryStore.addSearch(item.id);
     if (item.type === 'service') {
-      previewStore.setPreviewImages([item.image], item.title);
+      if (item.image) previewStore.setPreviewImages([item.image], item.title);
       safeRouter.push({
         pathname: '/professional/style-details',
         params: {
+          id: item.id,
+          serviceId: item.id,
+          name: item.title,
           title: item.title,
-          price: item.price || '₦14,200',
-          duration: item.duration || '1hr',
-          rating: item.rating || '4.8',
-          salonName: 'Luminous Lux',
+          serviceName: item.title,
+          price: item.price || '',
+          duration: item.duration || '',
+          rating: item.rating || '',
+          category: item.category || '',
+          salonName: item.salonName || 'TREND Salon',
+          salonId: item.salonId || '',
+          location: item.location || '',
+          image: item.images?.[0] || '',
+          images: JSON.stringify(item.images || []),
         },
       } as any);
     } else {
-      const cleanId = item.id.replace(/^(salon-|places-)/, '') || '1';
+      const cleanId = item.salonId || item.id.replace(/^(salon-|places-)/, '');
       safeRouter.push({
         pathname: '/salon/[id]',
         params: { id: cleanId, name: item.title },
@@ -772,7 +816,7 @@ export default function SearchScreen() {
               <View style={[styles.relatedSearchContainer, { marginTop: 40 }]}>
                 <Text style={styles.placesNearYouTitle}>Places Near You</Text>
                 <View style={styles.suggestedOptionsList}>
-                  {PLACES_NEAR_YOU_ERROR_SEARCH.map((item) => (
+                  {liveSearchCatalog.filter((x) => x.type === 'salon').slice(0, 4).map((item) => (
                     <SalonSearchCard
                       key={item.id}
                       item={item}

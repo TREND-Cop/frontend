@@ -201,6 +201,9 @@ const CUSTOMER_REVIEWS = [
 
 const FULL_DEFAULT_ADDRESS = '11 Gani Street, NNPC Tower Asokoro, Abuja.';
 
+import { trendApi } from '../../api/trendApi';
+import { formatNaira } from '../../hooks/useLiveCatalog';
+
 export const SalonLocationScreen = () => {
   const safeRouter = useSafeRouter();
   const params = useLocalSearchParams();
@@ -210,25 +213,77 @@ export const SalonLocationScreen = () => {
 
   const [activeDot, setActiveDot] = useState(0);
 
-  const salonId = (params.salonId as string) || (params.id as string) || 'salon2';
+  const salonId = (params.salonId as string) || (params.id as string) || '';
   const isBookmarked = isFavorite(salonId);
+  const [liveBusiness, setLiveBusiness] = useState<any | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    if (!salonId) return;
+    trendApi.businesses
+      .getById(salonId)
+      .then((res) => {
+        if (active && res.ok && res.data) {
+          setLiveBusiness(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [salonId]);
 
   const salon = useMemo(() => {
-    const found = MOCK_SALONS.find((s) => s.id === salonId);
-    if (found) return found;
+    if (liveBusiness) {
+      const bizServices: any[] = Array.isArray(liveBusiness.services) ? liveBusiness.services : [];
+      const prices = bizServices.map((s) => Number(s.price || 0)).filter((p) => p > 0);
+      const minP = prices.length ? Math.min(...prices) : 0;
+      const maxP = prices.length ? Math.max(...prices) : minP;
+      const addr = [liveBusiness.address, liveBusiness.city].filter(Boolean).join(', ');
+      return {
+        id: String(liveBusiness.id || salonId),
+        name: liveBusiness.name || (params.name as string) || 'TREND Salon',
+        rating: liveBusiness.average_rating != null ? Number(liveBusiness.average_rating) : 0,
+        reviews: Number(liveBusiness.reviews_count || 0),
+        location: addr || (params.address as string) || 'Nigeria',
+        priceFrom: minP > 0 ? formatNaira(minP) : (params.price as string) || '',
+        priceTo: maxP > 0 ? formatNaira(maxP) : '',
+        isOpen: liveBusiness.is_open !== false,
+        isVerified: Boolean(liveBusiness.verified_badge),
+        images: Array.isArray(liveBusiness.gallery) ? liveBusiness.gallery : [],
+      };
+    }
     return {
       id: salonId,
-      name: (params.name as string) || 'Luminious Lux',
-      rating: 4.5,
-      reviews: 102,
-      location: (params.address as string) || FULL_DEFAULT_ADDRESS,
-      priceFrom: (params.price as string) || '₦27,000',
-      priceTo: '₦41,00',
+      name: (params.name as string) || 'TREND Salon',
+      rating: 0,
+      reviews: 0,
+      location: (params.address as string) || '',
+      priceFrom: (params.price as string) || '',
+      priceTo: '',
       isOpen: true,
-      isVerified: true,
+      isVerified: false,
       images: [] as any[],
     };
-  }, [salonId, params]);
+  }, [salonId, params, liveBusiness]);
+
+  const liveReviews = useMemo(() => {
+    if (liveBusiness && Array.isArray(liveBusiness.reviews)) {
+      return liveBusiness.reviews.slice(0, 5).map((r: any, idx: number) => {
+        const created = r.created_at ? new Date(r.created_at) : null;
+        return {
+          id: String(r.id || `rev_${idx}`),
+          author: String(r.client || 'Verified Customer'),
+          avatar: r.client_image ? { uri: r.client_image } : null,
+          rating: Number(r.rating || 5),
+          comment: String(r.comment || ''),
+          date: created && !isNaN(created.getTime()) ? created.toLocaleDateString() : '',
+          time: created && !isNaN(created.getTime()) ? created.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+        };
+      });
+    }
+    return [];
+  }, [liveBusiness]);
 
   // Safe rating string to avoid any .toFixed crash when params.rating is string
   const formattedRating = useMemo(() => {
@@ -1007,7 +1062,7 @@ export const SalonLocationScreen = () => {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.reviewCardsScrollContent}
               >
-                {CUSTOMER_REVIEWS.map((rev, index) => (
+                {liveReviews.map((rev: any, index: number) => (
                   <React.Fragment key={rev.id}>
                     <View style={styles.userReviewCard}>
                       <Image source={rev.avatar} style={styles.userAvatar} />
@@ -1046,7 +1101,7 @@ export const SalonLocationScreen = () => {
                     </View>
 
                     {/* Vertical Divider line between review cards */}
-                    {index < CUSTOMER_REVIEWS.length - 1 && (
+                    {index < liveReviews.length - 1 && (
                       <View style={styles.cardVerticalDivider} />
                     )}
                   </React.Fragment>

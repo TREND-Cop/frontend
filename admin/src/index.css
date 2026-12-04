@@ -61,6 +61,27 @@ dialog::backdrop {
   overflow-x: auto;
   max-inline-size: 100%;
   container-type: inline-size;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 8, 20, 0.22) transparent;
+}
+
+.table-scroll-region::-webkit-scrollbar {
+  height: 7px;
+}
+
+.table-scroll-region::-webkit-scrollbar-track {
+  background: rgba(0, 8, 20, 0.04);
+  border-radius: 9999px;
+}
+
+.table-scroll-region::-webkit-scrollbar-thumb {
+  background: rgba(0, 8, 20, 0.2);
+  border-radius: 9999px;
+}
+
+.table-scroll-region::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 8, 20, 0.35);
 }
 
 .table-scroll-region thead {
@@ -68,4 +89,16 @@ dialog::backdrop {
   inset-block-start: 0;
   background: #ffffff;
   z-index: 1;
+}
+
+.table-scroll-region th {
+  white-space: nowrap;
+}
+
+.table-scroll-region tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.table-scroll-region tbody tr:hover {
+  background-color: rgba(0, 8, 20, 0.024);
 }

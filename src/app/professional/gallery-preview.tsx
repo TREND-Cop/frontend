@@ -48,7 +48,7 @@ export default function GalleryPreviewScreen() {
     (!previewItems || previewItems.length === 0);
 
   // Dynamic titles matching Figma: "Portfolio" for video, "Luminous Lux Portfolio" for image portfolio
-  const salonName = (params.salonName as string) || (params.salon as string) || 'Luminous Lux';
+  const salonName = (params.salonName as string) || (params.salon as string) || 'TREND Salon';
   const pageTitle = isVideo
     ? (params.title as string) || 'Portfolio'
     : (params.title as string) || `${salonName} Portfolio`;

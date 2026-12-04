@@ -400,25 +400,28 @@ export function UsersSalonsPage({
                 Loading {tab}…
               </div>
             ) : tab === 'clients' ? (
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[1120px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Client Name
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Contact
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Phone
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Email
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       OTP Status
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Bookings
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Total Spent
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Joined
                     </th>
                     <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
@@ -429,25 +432,23 @@ export function UsersSalonsPage({
                 <tbody className="divide-y divide-outline font-body text-body-md">
                   {pagedItems.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-xl text-on-surface-variant">
+                      <td colSpan={8} className="py-xl text-on-surface-variant">
                         No clients found.
                       </td>
                     </tr>
                   ) : (
                     (pagedItems as ClientDirectoryItem[]).map((c) => (
                       <tr key={c.id}>
-                        <td className="py-md pr-md font-medium text-on-surface">
+                        <td className="py-md pr-lg font-medium text-on-surface whitespace-nowrap">
                           {c.name || 'Unnamed Client'}
                         </td>
-                        <td className="py-md pr-md">
-                          <div className="flex flex-col">
-                            <span className="text-on-surface">{c.email || '—'}</span>
-                            <span className="text-body-sm text-on-surface-variant tabular-nums">
-                              {c.phone || '—'}
-                            </span>
-                          </div>
+                        <td className="py-md pr-lg text-on-surface tabular-nums whitespace-nowrap">
+                          {c.phone || '—'}
                         </td>
-                        <td className="py-md pr-md">
+                        <td className="py-md pr-lg text-body-sm text-on-surface-variant whitespace-nowrap">
+                          {c.email || '—'}
+                        </td>
+                        <td className="py-md pr-lg whitespace-nowrap">
                           <span
                             className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
                               c.verified
@@ -458,13 +459,13 @@ export function UsersSalonsPage({
                             {c.verified ? 'Verified' : 'Unverified'}
                           </span>
                         </td>
-                        <td className="py-md pr-md text-right tabular-nums text-on-surface">
+                        <td className="py-md pr-lg text-right tabular-nums text-on-surface whitespace-nowrap">
                           {c.bookings_count}
                         </td>
-                        <td className="py-md pr-md text-right font-label text-label-md tabular-nums text-on-surface">
+                        <td className="py-md pr-lg text-right font-label text-label-md tabular-nums text-on-surface whitespace-nowrap">
                           {formatNaira(c.total_spent)}
                         </td>
-                        <td className="py-md pr-md text-right text-on-surface-variant tabular-nums whitespace-nowrap">
+                        <td className="py-md pr-lg text-right text-on-surface-variant tabular-nums whitespace-nowrap">
                           {formatShortDate(c.created_at)}
                         </td>
                         <td className="py-md text-right whitespace-nowrap">
@@ -509,22 +510,22 @@ export function UsersSalonsPage({
                 </tbody>
               </table>
             ) : tab === 'staff' ? (
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[1040px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Staff Member
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Salon &amp; City
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Login Code
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Onboarding
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Completed / Rating
                     </th>
                     <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
@@ -542,7 +543,7 @@ export function UsersSalonsPage({
                   ) : (
                     (pagedItems as StaffDirectoryItem[]).map((st) => (
                       <tr key={st.id}>
-                        <td className="py-md pr-md">
+                        <td className="py-md pr-lg whitespace-nowrap">
                           <div className="flex flex-col">
                             <span className="font-medium text-on-surface">{st.name}</span>
                             <span className="text-body-sm text-on-surface-variant">
@@ -550,7 +551,7 @@ export function UsersSalonsPage({
                             </span>
                           </div>
                         </td>
-                        <td className="py-md pr-md">
+                        <td className="py-md pr-lg whitespace-nowrap">
                           <div className="flex flex-col">
                             <span className="text-on-surface">{st.business_name || '—'}</span>
                             <span className="text-body-sm text-on-surface-variant">
@@ -558,10 +559,10 @@ export function UsersSalonsPage({
                             </span>
                           </div>
                         </td>
-                        <td className="py-md pr-md font-mono text-[12px] text-on-surface">
+                        <td className="py-md pr-lg font-mono text-[13px] font-semibold text-on-surface whitespace-nowrap">
                           {st.login_code || '—'}
                         </td>
-                        <td className="py-md pr-md">
+                        <td className="py-md pr-lg whitespace-nowrap">
                           <span
                             className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
                               st.onboarded
@@ -572,7 +573,7 @@ export function UsersSalonsPage({
                             {st.onboarded ? 'Onboarded' : 'Pending Code'}
                           </span>
                         </td>
-                        <td className="py-md pr-md text-right tabular-nums">
+                        <td className="py-md pr-lg text-right tabular-nums whitespace-nowrap">
                           <div className="inline-flex items-center gap-sm">
                             <span className="font-label text-label-md text-on-surface">
                               {st.completed_bookings} jobs
@@ -622,26 +623,32 @@ export function UsersSalonsPage({
                 </tbody>
               </table>
             ) : (
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[1340px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Salon Name &amp; City
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Salon &amp; Location
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Owner &amp; Phone
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Owner
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Phone / Contact
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Live Status
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Services / Staff
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Bank Payout
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
-                      GMV &amp; Rating
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
+                      GMV
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
+                      Rating
                     </th>
                     <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Actions
@@ -651,7 +658,7 @@ export function UsersSalonsPage({
                 <tbody className="divide-y divide-outline font-body text-body-md">
                   {pagedItems.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-xl text-on-surface-variant">
+                      <td colSpan={9} className="py-xl text-on-surface-variant">
                         No salons match your current filters.
                       </td>
                     </tr>
@@ -670,13 +677,13 @@ export function UsersSalonsPage({
                           : 'Closed';
                       return (
                         <tr key={salon.id}>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg min-w-[240px]">
                             <div className="flex items-center gap-md">
                               <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-sm shrink-0">
                                 {initials}
                               </div>
-                              <div className="flex flex-col">
-                                <span className="font-label text-label-md text-on-surface flex items-center gap-xs">
+                              <div className="flex flex-col min-w-0">
+                                <span className="font-label text-label-md text-on-surface flex items-center gap-xs whitespace-nowrap">
                                   {salon.name}
                                   {salon.verified_badge ? (
                                     <span
@@ -692,7 +699,7 @@ export function UsersSalonsPage({
                                     </span>
                                   ) : null}
                                 </span>
-                                <span className="font-body text-body-sm text-on-surface-variant">
+                                <span className="font-body text-body-sm text-on-surface-variant truncate max-w-[230px]">
                                   {salon.address
                                     ? `${salon.address}, ${salon.city}`
                                     : salon.city || 'Nigeria'}
@@ -700,17 +707,13 @@ export function UsersSalonsPage({
                               </div>
                             </div>
                           </td>
-                          <td className="py-md pr-md">
-                            <div className="flex flex-col">
-                              <span className="text-on-surface font-medium">
-                                {salon.owner_name || '—'}
-                              </span>
-                              <span className="text-body-sm text-on-surface-variant tabular-nums">
-                                {salon.owner_phone || salon.owner_email || salon.phone || '—'}
-                              </span>
-                            </div>
+                          <td className="py-md pr-lg text-on-surface font-medium whitespace-nowrap">
+                            {salon.owner_name || '—'}
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
+                            {salon.owner_phone || salon.owner_email || salon.phone || '—'}
+                          </td>
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span
                               className={`inline-flex items-center gap-xs px-sm py-xs rounded-full font-label text-label-sm ${
                                 liveState === 'Open'
@@ -732,10 +735,10 @@ export function UsersSalonsPage({
                               {liveState}
                             </span>
                           </td>
-                          <td className="py-md pr-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                          <td className="py-md pr-lg text-on-surface-variant tabular-nums whitespace-nowrap">
                             {salon.services_count} services • {salon.staff_count} staff
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
                                 salon.bank_connected
@@ -746,17 +749,17 @@ export function UsersSalonsPage({
                               {salon.bank_connected ? 'Connected' : 'Not Connected'}
                             </span>
                           </td>
-                          <td className="py-md pr-md text-right tabular-nums">
-                            <div className="flex items-center justify-end gap-sm">
-                              <span className="font-label text-label-md text-on-surface">
-                                {formatNaira(salon.gmv)}
+                          <td className="py-md pr-lg text-right font-label text-label-md text-on-surface tabular-nums whitespace-nowrap">
+                            {formatNaira(salon.gmv)}
+                          </td>
+                          <td className="py-md pr-lg text-right tabular-nums whitespace-nowrap">
+                            {salon.rating !== null ? (
+                              <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
+                                ★ {salon.rating}
                               </span>
-                              {salon.rating !== null && (
-                                <span className="inline-flex items-center px-sm py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
-                                  ★ {salon.rating}
-                                </span>
-                              )}
-                            </div>
+                            ) : (
+                              <span className="text-on-surface-variant">—</span>
+                            )}
                           </td>
                           <td className="py-md text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-xs">

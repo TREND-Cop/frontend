@@ -299,22 +299,22 @@ export function AdminAccessPage({ data, loading, onRefresh }: AdminAccessPagePro
             aria-label="Admin accounts table"
             className="table-scroll-region"
           >
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[1000px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-outline">
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Admin Name &amp; Email
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Access Level
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Status
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Last Login
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Added
                   </th>
                   <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">

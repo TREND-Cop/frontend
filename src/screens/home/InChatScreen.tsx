@@ -96,7 +96,7 @@ export const InChatScreen = () => {
   }, [rawId, existingConversation, params.name, startOrGetConversation, defaultAvatar]);
 
   const activeConversation = getConversation(resolvedConvId);
-  const salonName = params.name || activeConversation?.name || 'Luminous Lux';
+  const salonName = params.name || activeConversation?.name || 'TREND Salon';
   const salonAvatar = activeConversation?.avatar || defaultAvatar;
 
   const messages = getMessages(resolvedConvId);

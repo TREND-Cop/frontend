@@ -329,10 +329,22 @@ export const SalonListingScreen: React.FC<SalonListingScreenProps> = ({
 
   const { salons: liveSalons } = useLiveCatalog();
 
-  // 100% Real backend salons ONLY (zero MOCK_SALONS)
+  // 100% Real backend salons ONLY, filtered by tapped category/service when applicable
   const allSalons = useMemo(() => {
-    return liveSalons;
-  }, [liveSalons]);
+    const rawCat = (screenTitle || '').trim().toLowerCase();
+    if (!rawCat || rawCat === 'services' || rawCat === 'all' || rawCat === 'salons') {
+      return liveSalons;
+    }
+    const tokens = rawCat
+      .split(/[\s,&/-]+/)
+      .map((t) => t.replace(/s$/, ''))
+      .filter((t) => t.length >= 3);
+    if (tokens.length === 0) return liveSalons;
+    return liveSalons.filter((salon) => {
+      const hay = `${(salon.categories || []).join(' ')} ${salon.promoText || ''} ${salon.name || ''}`.toLowerCase();
+      return tokens.some((tok) => hay.includes(tok));
+    });
+  }, [liveSalons, screenTitle]);
 
   // Filtered Salons list
   const filteredSalons = useMemo(() => {

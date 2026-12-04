@@ -446,7 +446,10 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const token = await getAuthToken();
       if (token) {
         const rawSpecId = String(specialist.id || '');
-        const isMockStaffId = !rawSpecId || /^(sp-|s\d+|spec_)/i.test(rawSpecId);
+        const isMockStaffId =
+          !rawSpecId ||
+          rawSpecId === 'any_available' ||
+          /^(sp-|s\d+|spec_)/i.test(rawSpecId);
         const rawType = (bookingStore.getAppointmentType() || '').toLowerCase();
         const res = await trendApi.bookings.create({
           service_id: sId || sName,
@@ -464,6 +467,8 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const createdId = res.data?.id || res.data?.booking?.id;
         if (res.ok && createdId) {
           remoteBookingId = String(createdId);
+        } else if (!res.ok) {
+          console.warn('Booking creation failed:', res.error || res.status);
         }
       }
     } catch {
@@ -476,8 +481,8 @@ export const BookingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       salonId: bookingStore.getSalonId() || undefined,
       ticketNumber: `TR-${randomTicketNum}`,
       status: 'pending',
-      salonName: bookingStore.getSalonName() || draft.salonName || 'Luminous Lux',
-      salonAddress: bookingStore.getSalonAddress() || draft.salonAddress || 'Jabi, lake mall abuja',
+      salonName: bookingStore.getSalonName() || draft.salonName || 'TREND Salon',
+      salonAddress: bookingStore.getSalonAddress() || draft.salonAddress || '',
       serviceName: sName,
       serviceImage: resolvedImage,
       duration: bookingStore.getDuration() || '24min',

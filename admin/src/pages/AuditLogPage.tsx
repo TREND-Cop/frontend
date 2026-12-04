@@ -37,19 +37,19 @@ export function AuditLogPage({ data, loading }: AuditLogPageProps) {
         </header>
 
         <div tabIndex={0} role="region" aria-label="Admin audit logs table" className="table-scroll-region">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full min-w-[920px] text-left border-collapse">
             <thead>
               <tr className="border-b border-outline">
-                <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                   Timestamp
                 </th>
-                <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                   Admin
                 </th>
-                <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                   Action
                 </th>
-                <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                   Target
                 </th>
                 <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase">
@@ -74,13 +74,13 @@ export function AuditLogPage({ data, loading }: AuditLogPageProps) {
               ) : (
                 items.map((row) => (
                   <tr key={row.id}>
-                    <td className="py-md pr-md text-on-surface-variant tabular-nums whitespace-nowrap">
+                    <td className="py-md pr-lg text-on-surface-variant tabular-nums whitespace-nowrap">
                       {formatShortDate(row.created_at)}
                     </td>
-                    <td className="py-md pr-md font-label text-label-md text-on-surface">
+                    <td className="py-md pr-lg font-label text-label-md text-on-surface whitespace-nowrap">
                       {row.admin_email}
                     </td>
-                    <td className="py-md pr-md whitespace-nowrap">
+                    <td className="py-md pr-lg whitespace-nowrap">
                       <span
                         className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${badgeTone(
                           row.action
@@ -89,10 +89,10 @@ export function AuditLogPage({ data, loading }: AuditLogPageProps) {
                         {row.action.replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td className="py-md pr-md text-on-surface-variant font-mono text-[12px] whitespace-nowrap">
+                    <td className="py-md pr-lg text-on-surface-variant font-mono text-[12px] whitespace-nowrap">
                       {row.target_type ? `${row.target_type}:${row.target_id.slice(0, 8)}` : '—'}
                     </td>
-                    <td className="py-md text-on-surface">{row.details || '—'}</td>
+                    <td className="py-md text-on-surface min-w-[260px]">{row.details || '—'}</td>
                   </tr>
                 ))
               )}

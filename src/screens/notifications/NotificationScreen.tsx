@@ -95,20 +95,28 @@ export const NotificationScreen = () => {
   const safeRouter = useSafeRouter();
   const navigation = useNavigation<any>();
   const [isLoading, setIsLoading] = useState(true);
-  const [sections, setSections] = useState(MOCK_NOTIFICATIONS);
+  const [sections, setSections] = useState<Array<{ title: string; data: any[] }>>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  
-  // Set to true to test empty state
-  const isEmpty = false; 
+
+  const isEmpty = !isLoading && sections.length === 0;
 
   const hydrateNotifications = useCallback(async () => {
     try {
       const token = await getAuthToken();
-      if (!token) return;
+      if (!token) {
+        setSections([]);
+        return;
+      }
       const res = await trendApi.notifications.list();
-      if (!res.ok || !res.data) return;
+      if (!res.ok || !res.data) {
+        setSections([]);
+        return;
+      }
       const items = extractArray<any>(res.data, ['notifications']);
-      if (items.length === 0) return;
+      if (items.length === 0) {
+        setSections([]);
+        return;
+      }
       const mapped = items.map((n: any, idx: number) => ({
         id: String(n.id || `notif_${idx}`),
         title: n.title || 'TREND',
@@ -126,7 +134,7 @@ export const NotificationScreen = () => {
       }));
       setSections([{ title: 'Recent', data: mapped }]);
     } catch {
-      // Keep fallback sections intact
+      setSections([]);
     }
   }, []);
 

@@ -272,74 +272,71 @@ export const SalonAboutScreen = () => {
   ];
 
   // ── Services Chips (Figma: Frame 1000006347, height 44px, background rgba(247, 247, 247, 0.96)) ──
-  const SERVICES_LIST = [
-    'Nail Art',
-    'Manicure',
-    'Pedicure',
-    'Facials',
-    'Massage',
-    'Spa',
-    'Hair Dressing',
-  ];
+  const SERVICES_LIST: string[] = useMemo(() => {
+    if (liveBusiness && Array.isArray(liveBusiness.services)) {
+      return Array.from(
+        new Set(liveBusiness.services.map((s: any) => String(s.category || s.name || '')).filter(Boolean))
+      );
+    }
+    return [];
+  }, [liveBusiness]);
 
-  // ── Staffs (Figma: 358x104px, radius 24px, background rgba(248, 249, 250, 0.98)) ──
-  const STAFFS = [
-    {
-      id: `about_st_${salon.id}_1`,
-      name: 'Bisola Olarewaju',
-      experience: '5years',
-      salonName: salon.name || 'Luminous Lux',
-      rating: '4.4',
-      reviews: '101 Reviews',
-      role: 'Nail Artist',
-      image: require('../../../assets/images/profile/882a99380ae2d750b39f897365bd1d6083664a3b.jpg'),
-      available: true,
-    },
-    {
-      id: `about_st_${salon.id}_2`,
-      name: 'Essie Micheal',
-      experience: '2years',
-      salonName: salon.name || 'Luminous Lux',
-      rating: '4.2',
-      reviews: '98 Reviews',
-      role: 'Massage Therapist',
-      image: require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-      available: true,
-    },
-  ];
+  const STAFFS = useMemo<
+    Array<{
+      id: string;
+      name: string;
+      experience: string;
+      salonName: string;
+      rating: string;
+      reviews: string;
+      role: string;
+      image: any;
+      available: boolean;
+    }>
+  >(() => {
+    if (liveBusiness && Array.isArray(liveBusiness.staff)) {
+      return liveBusiness.staff.map((st: any) => ({
+        id: String(st.id),
+        name: String(st.name || 'Specialist'),
+        experience: '',
+        salonName: salon.name || 'TREND Salon',
+        rating: st.rating != null ? String(st.rating) : 'New',
+        reviews: st.reviews_count ? `${st.reviews_count} Reviews` : 'No reviews yet',
+        role: String(st.title || 'Specialist'),
+        image: st.image ? { uri: st.image } : null,
+        available: true,
+      }));
+    }
+    return [];
+  }, [liveBusiness, salon.name]);
 
-  // ── Based on customers review (Figma: user efficiency tag, height 44px, gap 24px) ──
-  const REVIEW_TAGS = [
-    { emoji: '💼', label: 'Professionalism', count: '22' },
-    { emoji: '✨', label: 'Cleanness', count: '12' },
-    { emoji: '🌟', label: 'Hospitality', count: '30' },
-    { emoji: '💬', label: 'Communication', count: '25' },
-    { emoji: '🏷️', label: 'Price Accuracy', count: '100' },
-    { emoji: '🛋️', label: 'Comfort', count: '41' },
-    { emoji: '🌿', label: 'Environment', count: '31' },
-    { emoji: '📍', label: 'Location', count: '80' },
-    { emoji: '⚡', label: 'Speed', count: '90' },
-  ];
+  const REVIEW_TAGS: Array<{ emoji: string; label: string; count: string }> = [];
 
-  // ── Reviews List (Figma: Frame 1000006348, width 316px, height 112px, vertical divider Line 129) ──
-  const REVIEWS = [
-    {
-      id: 'rev_1',
-      name: 'Samuel Obanuju',
-      comment: 'The service was premium, love the good work guys keep it up.',
-      date: '12/02/2026',
-      time: '12:04:20',
-      avatar: require('../../../assets/images/profile/882a99380ae2d750b39f897365bd1d6083664a3b.jpg'),
-    },
-    {
-      id: 'rev_2',
-      name: 'Samuel Obanuju',
-      comment: 'The service was premium, love the good work guys keep it up.',
-      date: '12/02/2026',
-      time: '12:04:20',
-      avatar: require('../../../assets/images/profile/30b9a5ab22324bd8357f666111d5584ad2e3c83e.jpg'),
-    },
-  ];
+  const REVIEWS = useMemo<
+    Array<{
+      id: string;
+      name: string;
+      comment: string;
+      date: string;
+      time: string;
+      avatar: any;
+    }>
+  >(() => {
+    if (liveBusiness && Array.isArray(liveBusiness.reviews)) {
+      return liveBusiness.reviews.slice(0, 5).map((r: any, idx: number) => {
+        const created = r.created_at ? new Date(r.created_at) : null;
+        return {
+          id: String(r.id || `rev_${idx}`),
+          name: String(r.client || 'Verified Customer'),
+          comment: String(r.comment || ''),
+          date: created && !isNaN(created.getTime()) ? created.toLocaleDateString() : '',
+          time: created && !isNaN(created.getTime()) ? created.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+          avatar: r.client_image ? { uri: r.client_image } : null,
+        };
+      });
+    }
+    return [];
+  }, [liveBusiness]);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>

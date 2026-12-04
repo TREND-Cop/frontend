@@ -101,7 +101,7 @@ export function BookingsPage({
       )}
 
       {/* KPI ROW */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-lg items-stretch">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-lg items-stretch">
         <article className="bg-surface border border-outline rounded-card p-lg shadow-[0_2px_12px_rgba(0,8,20,0.03)] flex flex-col justify-between gap-sm">
           <span className="font-label text-label-sm text-on-surface-variant">Total Bookings</span>
           <p className="font-kpi text-kpi-lg text-on-surface tabular-nums">{summary.total}</p>
@@ -170,25 +170,25 @@ export function BookingsPage({
           </header>
 
           <div tabIndex={0} role="region" aria-label="Bookings table" className="table-scroll-region">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[1120px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-outline">
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Scheduled
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Client
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Salon &amp; Service
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Staff
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                     Price
                   </th>
-                  <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                  <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                     Status
                   </th>
                   <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">

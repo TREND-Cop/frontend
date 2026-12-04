@@ -169,7 +169,7 @@ export function UsersPage({
 
   if (loading && !usersData && !leadsData) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-lg">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-lg">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="bg-surface border border-outline rounded-card p-lg h-32 animate-pulse" />
         ))}
@@ -203,7 +203,7 @@ export function UsersPage({
       {/* 1. TOP KPI ROW (5 Clickable Summary Cards) */}
       <section
         aria-label="User counts"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-lg items-stretch"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-lg items-stretch"
       >
         {(
           [
@@ -364,22 +364,25 @@ export function UsersPage({
           {/* TABLE BODY */}
           <div tabIndex={0} role="region" aria-label="All users directory table" className="table-scroll-region">
             {tab === 'dropped' ? (
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[1160px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Lead &amp; Role
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Phone &amp; Email
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Phone
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Email
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Dropped At Step
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Status
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Last Seen
                     </th>
                     <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
@@ -390,7 +393,7 @@ export function UsersPage({
                 <tbody className="divide-y divide-outline font-body text-body-md">
                   {pagedLeads.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-xl text-on-surface-variant">
+                      <td colSpan={7} className="py-xl text-on-surface-variant">
                         No dropped signup leads in this filter. Whenever someone passes phone &amp; password on signup and drops off before completing onboarding, their contact appears here automatically.
                       </td>
                     </tr>
@@ -399,8 +402,8 @@ export function UsersPage({
                       const badge = roleBadge(lead.role);
                       return (
                         <tr key={lead.id}>
-                          <td className="py-md pr-md">
-                            <div className="flex items-center gap-xs flex-wrap">
+                          <td className="py-md pr-lg whitespace-nowrap">
+                            <div className="flex items-center gap-xs">
                               <span className="font-medium text-on-surface">
                                 {lead.name || 'Incomplete Signup'}
                               </span>
@@ -409,24 +412,18 @@ export function UsersPage({
                               </span>
                             </div>
                           </td>
-                          <td className="py-md pr-md">
-                            <div className="flex flex-col">
-                              <span className="font-mono text-[13px] font-medium text-on-surface tabular-nums">
-                                {lead.phone || '—'}
-                              </span>
-                              {lead.email && (
-                                <span className="text-body-sm text-on-surface-variant">
-                                  {lead.email}
-                                </span>
-                              )}
-                            </div>
+                          <td className="py-md pr-lg font-mono text-[13px] font-medium text-on-surface tabular-nums whitespace-nowrap">
+                            {lead.phone || '—'}
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg text-body-sm text-on-surface-variant whitespace-nowrap">
+                            {lead.email || '—'}
+                          </td>
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span className="inline-flex items-center px-sm py-xs rounded-full bg-surface-muted text-on-surface font-label text-label-sm capitalize">
                               {lead.last_step.replace(/_/g, ' ')}
                             </span>
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm capitalize ${
                                 lead.status === 'converted'
@@ -439,7 +436,7 @@ export function UsersPage({
                               {lead.status}
                             </span>
                           </td>
-                          <td className="py-md pr-md text-on-surface-variant whitespace-nowrap tabular-nums">
+                          <td className="py-md pr-lg text-on-surface-variant whitespace-nowrap tabular-nums">
                             {formatRelativeTime(lead.updated_at)}
                           </td>
                           <td className="py-md text-right whitespace-nowrap">
@@ -490,25 +487,28 @@ export function UsersPage({
                 </tbody>
               </table>
             ) : (
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[1260px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline">
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       User &amp; Role
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
-                      Contact
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Phone
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
+                      Email
+                    </th>
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Location / Salon
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase">
                       Status
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Activity
                     </th>
-                    <th className="pb-md pr-md font-label text-label-sm text-on-surface-variant uppercase text-right">
+                    <th className="pb-md pr-lg font-label text-label-sm text-on-surface-variant uppercase text-right">
                       Joined
                     </th>
                     <th className="pb-md font-label text-label-sm text-on-surface-variant uppercase text-right">
@@ -519,7 +519,7 @@ export function UsersPage({
                 <tbody className="divide-y divide-outline font-body text-body-md">
                   {pagedUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-xl text-on-surface-variant">
+                      <td colSpan={8} className="py-xl text-on-surface-variant">
                         No users match this filter.
                       </td>
                     </tr>
@@ -532,7 +532,7 @@ export function UsersPage({
                           : [u.state, u.country].filter(Boolean).join(', ') || u.city || '—';
                       return (
                         <tr key={`${u.kind}-${u.id}`}>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg min-w-[210px]">
                             <div className="flex items-center gap-sm">
                               <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-sm shrink-0 overflow-hidden">
                                 {u.image ? (
@@ -542,8 +542,8 @@ export function UsersPage({
                                 )}
                               </div>
                               <div className="flex flex-col min-w-0">
-                                <div className="flex items-center gap-xs flex-wrap">
-                                  <span className="font-medium text-on-surface truncate">
+                                <div className="flex items-center gap-xs">
+                                  <span className="font-medium text-on-surface whitespace-nowrap">
                                     {u.name}
                                   </span>
                                   <span className={`px-sm py-[2px] rounded-full font-label text-[10px] shrink-0 ${badge.cls}`}>
@@ -558,19 +558,15 @@ export function UsersPage({
                               </div>
                             </div>
                           </td>
-                          <td className="py-md pr-md">
-                            <div className="flex flex-col">
-                              <span className="text-on-surface tabular-nums">
-                                {u.phone || '—'}
-                              </span>
-                              <span className="text-body-sm text-on-surface-variant">
-                                {u.email || '—'}
-                              </span>
-                            </div>
+                          <td className="py-md pr-lg text-on-surface tabular-nums whitespace-nowrap">
+                            {u.phone || '—'}
                           </td>
-                          <td className="py-md pr-md">
+                          <td className="py-md pr-lg text-body-sm text-on-surface-variant whitespace-nowrap">
+                            {u.email || '—'}
+                          </td>
+                          <td className="py-md pr-lg min-w-[200px]">
                             <div className="flex flex-col">
-                              <span className="text-on-surface">{locationLabel}</span>
+                              <span className="text-on-surface whitespace-nowrap">{locationLabel}</span>
                               {u.address && (
                                 <span className="text-body-sm text-on-surface-variant truncate max-w-[220px]">
                                   {u.address}
@@ -578,7 +574,7 @@ export function UsersPage({
                               )}
                             </div>
                           </td>
-                          <td className="py-md pr-md whitespace-nowrap">
+                          <td className="py-md pr-lg whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-sm py-xs rounded-full font-label text-label-sm ${
                                 u.verified
@@ -595,7 +591,7 @@ export function UsersPage({
                                   : 'Unverified'}
                             </span>
                           </td>
-                          <td className="py-md pr-md text-right tabular-nums whitespace-nowrap">
+                          <td className="py-md pr-lg text-right tabular-nums whitespace-nowrap">
                             <div className="flex flex-col items-end">
                               <span className="font-label text-label-md text-on-surface">
                                 {u.bookings_count} {u.role === 'staff' ? 'jobs' : 'bookings'}
@@ -607,7 +603,7 @@ export function UsersPage({
                               )}
                             </div>
                           </td>
-                          <td className="py-md pr-md text-right text-on-surface-variant tabular-nums whitespace-nowrap">
+                          <td className="py-md pr-lg text-right text-on-surface-variant tabular-nums whitespace-nowrap">
                             {u.created_at ? formatShortDate(u.created_at) : '—'}
                           </td>
                           <td className="py-md text-right whitespace-nowrap">

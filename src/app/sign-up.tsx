@@ -19,7 +19,7 @@ export default function SignUpRoute() {
             // safeRouter.push({ pathname: '/phone-verification', params });
             safeRouter.push('/user-location');
           }
-          if (screen === 'TermsScreen') console.log('TODO: Terms screen');
+          if (screen === 'TermsScreen') safeRouter.push('/terms-policy' as any);
         },
         goBack: () => safeRouter.back(),
       }}
