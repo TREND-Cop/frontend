@@ -203,6 +203,8 @@ const FULL_DEFAULT_ADDRESS = '11 Gani Street, NNPC Tower Asokoro, Abuja.';
 
 import { trendApi } from '../../api/trendApi';
 import { formatNaira } from '../../hooks/useLiveCatalog';
+import { LiveMap, type LiveMapHandle, type LiveMapPin } from '../../components/map/LiveMap';
+import { useUserGeo } from '../../hooks/useUserGeo';
 
 export const SalonLocationScreen = () => {
   const safeRouter = useSafeRouter();
@@ -441,120 +443,28 @@ export const SalonLocationScreen = () => {
     }
   };
 
-  // ── Zoom & Pan state for Map Layer (Matching Explore Screen) ──
-  const mapScale = useRef(new Animated.Value(1)).current;
-  const mapTranslateX = useRef(new Animated.Value(0)).current;
-  const mapTranslateY = useRef(new Animated.Value(0)).current;
+  // ── Live OpenStreetMap (Leaflet): real salon pin + your GPS dot + real driving route (OSRM) ──
+  const mapRef = useRef<LiveMapHandle>(null);
+  const { coords: userCoords } = useUserGeo();
+  const salonCoords = useMemo(() => {
+    const lat = Number(liveBusiness?.lat);
+    const lng = Number(liveBusiness?.lng);
+    if (liveBusiness?.lat == null || liveBusiness?.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return null;
+    }
+    return { lat, lng };
+  }, [liveBusiness?.lat, liveBusiness?.lng]);
+  const salonPins = useMemo<LiveMapPin[]>(
+    () =>
+      salonCoords
+        ? [{ id: salonId || 'salon', lat: salonCoords.lat, lng: salonCoords.lng, label: salon.name, variant: 'salon' }]
+        : [],
+    [salonCoords, salonId, salon.name]
+  );
 
-  const currentScale = useRef(1);
-  const currentTranslateX = useRef(0);
-  const currentTranslateY = useRef(0);
-
-  const initialDistance = useRef(0);
-  const initialScale = useRef(1);
-  const startPanX = useRef(0);
-  const startPanY = useRef(0);
-
-  useEffect(() => {
-    const idS = mapScale.addListener((val: any) => { currentScale.current = typeof val === 'number' ? val : (val?.value ?? 1); });
-    const idX = mapTranslateX.addListener((val: any) => { currentTranslateX.current = typeof val === 'number' ? val : (val?.value ?? 0); });
-    const idY = mapTranslateY.addListener((val: any) => { currentTranslateY.current = typeof val === 'number' ? val : (val?.value ?? 0); });
-    return () => {
-      try {
-        if (typeof (mapScale as any).removeListener === 'function') {
-          mapScale.removeListener(idS);
-          mapTranslateX.removeListener(idX);
-          mapTranslateY.removeListener(idY);
-        }
-      } catch {}
-    };
-  }, [mapScale, mapTranslateX, mapTranslateY]);
-
-  // PanResponder strictly on the map area
-  const mapPanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gesture) => {
-        return Math.abs(gesture.dx) > 3 || Math.abs(gesture.dy) > 3 || gesture.numberActiveTouches > 1;
-      },
-      onPanResponderGrant: (evt) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches && touches.length >= 2) {
-          const dx = touches[0].pageX - touches[1].pageX;
-          const dy = touches[0].pageY - touches[1].pageY;
-          initialDistance.current = Math.hypot(dx, dy);
-          initialScale.current = currentScale.current;
-        } else {
-          startPanX.current = currentTranslateX.current;
-          startPanY.current = currentTranslateY.current;
-        }
-      },
-      onPanResponderMove: (evt, gesture) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches && touches.length >= 2) {
-          const dx = touches[0].pageX - touches[1].pageX;
-          const dy = touches[0].pageY - touches[1].pageY;
-          const distance = Math.hypot(dx, dy);
-          if (initialDistance.current > 0) {
-            const newScale = Math.min(Math.max(initialScale.current * (distance / initialDistance.current), 0.85), 3.5);
-            mapScale.setValue(newScale);
-          }
-        } else if (touches && touches.length === 1) {
-          const sWidth = typeof windowWidth === 'number' && windowWidth > 0 ? windowWidth : (Dimensions.get('window').width || 390);
-          const sHeight = typeof windowHeight === 'number' && windowHeight > 0 ? windowHeight : (Dimensions.get('window').height || 800);
-          const maxPanX = (sWidth * 0.5) * currentScale.current;
-          const maxPanY = (sHeight * 0.4) * currentScale.current;
-          const newX = Math.min(Math.max(startPanX.current + gesture.dx, -maxPanX), maxPanX);
-          const newY = Math.min(Math.max(startPanY.current + gesture.dy, -maxPanY), maxPanY);
-          mapTranslateX.setValue(newX);
-          mapTranslateY.setValue(newY);
-        }
-      },
-      onPanResponderRelease: () => {
-        if (currentScale.current < 1.0) {
-          Animated.parallel([
-            Animated.spring(mapScale, { toValue: 1.0, useNativeDriver: false, friction: 7 }),
-            Animated.spring(mapTranslateX, { toValue: 0, useNativeDriver: false, friction: 7 }),
-            Animated.spring(mapTranslateY, { toValue: 0, useNativeDriver: false, friction: 7 }),
-          ]).start();
-        }
-      },
-    })
-  ).current;
-
-  const handleZoomIn = () => {
-    const nextScale = Math.min(currentScale.current + 0.5, 3.5);
-    Animated.spring(mapScale, {
-      toValue: nextScale,
-      useNativeDriver: false,
-      friction: 7,
-    }).start();
-  };
-
-  const handleZoomOut = () => {
-    const nextScale = Math.max(currentScale.current - 0.5, 1.0);
-    Animated.parallel([
-      Animated.spring(mapScale, {
-        toValue: nextScale,
-        useNativeDriver: false,
-        friction: 7,
-      }),
-      ...(nextScale === 1.0
-        ? [
-            Animated.spring(mapTranslateX, { toValue: 0, useNativeDriver: false }),
-            Animated.spring(mapTranslateY, { toValue: 0, useNativeDriver: false }),
-          ]
-        : []),
-    ]).start();
-  };
-
-  const handleRecenter = () => {
-    Animated.parallel([
-      Animated.spring(mapScale, { toValue: 1.0, useNativeDriver: false, friction: 7 }),
-      Animated.spring(mapTranslateX, { toValue: 0, useNativeDriver: false, friction: 7 }),
-      Animated.spring(mapTranslateY, { toValue: 0, useNativeDriver: false, friction: 7 }),
-    ]).start();
-  };
+  const handleZoomIn = () => mapRef.current?.zoomIn();
+  const handleZoomOut = () => mapRef.current?.zoomOut();
+  const handleRecenter = () => mapRef.current?.recenter();
 
   // ── Animated Draggable Bottom Sheet (Half-screen draggable matching Explore) ──
   const safeTop = typeof insets?.top === 'number' && !isNaN(insets.top) ? insets.top : 0;
@@ -717,29 +627,16 @@ export const SalonLocationScreen = () => {
       </View>
 
       {/* ─── 2. Zoomable & Pannable Map View Area (Matching Explore Screen) ─── */}
-      <View style={styles.mapViewport} {...mapPanResponder.panHandlers}>
-        <Animated.View
-          style={[
-            styles.mapCanvas,
-            {
-              width: winWidth * 1.6,
-              height: winHeight * 1.3,
-              left: -(winWidth * 0.3),
-              top: -(winHeight * 0.1),
-              transform: [
-                { translateX: mapTranslateX },
-                { translateY: mapTranslateY },
-                { scale: mapScale },
-              ],
-            },
-          ]}
-        >
-          <Image
-            source={require('../../../assets/images/salon_map_google.jpg')}
-            style={styles.mapImage}
-            resizeMode="cover"
-          />
-        </Animated.View>
+      <View style={styles.mapViewport}>
+        <LiveMap
+          ref={mapRef}
+          pins={salonPins}
+          user={userCoords}
+          routeToPinId={salonPins[0]?.id ?? null}
+          topInset={HEADER_TOTAL_HEIGHT}
+          bottomInset={DEFAULT_HEIGHT + 64}
+          fallbackImage={require('../../../assets/images/salon_map_google.jpg')}
+        />
 
         {/* Floating Zoom & Recenter Controls on Map (Top Right beneath header) */}
         <View style={[styles.zoomControlsContainer, { top: Math.max(safeTop, 14) + 72 }]}>

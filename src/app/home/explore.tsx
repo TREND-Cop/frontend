@@ -37,6 +37,8 @@ import { useTabSkeleton } from '../../utils/tabSkeletonStore';
 import { FilterModal, FilterState, PRICE_STEPS } from '../../components/FilterModal';
 import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { typography } from '../../constants/theme';
+import { LiveMap, type LiveMapHandle, type LiveMapPin } from '../../components/map/LiveMap';
+import { useUserGeo } from '../../hooks/useUserGeo';
 
 const { width, height } = Dimensions.get('window');
 
@@ -260,6 +262,8 @@ interface ExplorePlace {
   amenities: string[];
   pinPrice: string;
   mapCoord: { top: number; left?: number; right?: number };
+  lat?: number | null;
+  lng?: number | null;
 }
 
 const EXPLORE_PLACES: ExplorePlace[] = [
@@ -521,114 +525,15 @@ export default function ExploreScreen() {
   // Track how many times user has clicked a filter (increments on each filter click/apply)
   const [filterTimes, setFilterTimes] = useState<number>(0);
 
-  // ── Zoom & Pan state for Map Layer (ONLY the map zooms) ──
-  const mapScale = useRef(new Animated.Value(1)).current;
-  const mapTranslateX = useRef(new Animated.Value(0)).current;
-  const mapTranslateY = useRef(new Animated.Value(0)).current;
+  // ── Live OpenStreetMap (Leaflet) — real streets, real salon coordinates ──
+  const mapRef = useRef<LiveMapHandle>(null);
+  const { coords: userCoords } = useUserGeo();
+  const placesScrollRef = useRef<ScrollView>(null);
+  const cardOffsets = useRef<Record<string, number>>({});
 
-  const currentScale = useRef(1);
-  const currentTranslateX = useRef(0);
-  const currentTranslateY = useRef(0);
-
-  const initialDistance = useRef(0);
-  const initialScale = useRef(1);
-  const startPanX = useRef(0);
-  const startPanY = useRef(0);
-
-  React.useEffect(() => {
-    const idS = mapScale.addListener(({ value }) => { currentScale.current = value; });
-    const idX = mapTranslateX.addListener(({ value }) => { currentTranslateX.current = value; });
-    const idY = mapTranslateY.addListener(({ value }) => { currentTranslateY.current = value; });
-    return () => {
-      mapScale.removeListener(idS);
-      mapTranslateX.removeListener(idX);
-      mapTranslateY.removeListener(idY);
-    };
-  }, [mapScale, mapTranslateX, mapTranslateY]);
-
-  // PanResponder strictly on the map area
-  const mapPanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gesture) => {
-        return Math.abs(gesture.dx) > 3 || Math.abs(gesture.dy) > 3 || gesture.numberActiveTouches > 1;
-      },
-      onPanResponderGrant: (evt) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches && touches.length >= 2) {
-          const dx = touches[0].pageX - touches[1].pageX;
-          const dy = touches[0].pageY - touches[1].pageY;
-          initialDistance.current = Math.hypot(dx, dy);
-          initialScale.current = currentScale.current;
-        } else {
-          startPanX.current = currentTranslateX.current;
-          startPanY.current = currentTranslateY.current;
-        }
-      },
-      onPanResponderMove: (evt, gesture) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches && touches.length >= 2) {
-          const dx = touches[0].pageX - touches[1].pageX;
-          const dy = touches[0].pageY - touches[1].pageY;
-          const distance = Math.hypot(dx, dy);
-          if (initialDistance.current > 0) {
-            const newScale = Math.min(Math.max(initialScale.current * (distance / initialDistance.current), 0.85), 3.5);
-            mapScale.setValue(newScale);
-          }
-        } else if (touches && touches.length === 1) {
-          const maxPanX = (width * 0.5) * currentScale.current;
-          const maxPanY = (height * 0.4) * currentScale.current;
-          const newX = Math.min(Math.max(startPanX.current + gesture.dx, -maxPanX), maxPanX);
-          const newY = Math.min(Math.max(startPanY.current + gesture.dy, -maxPanY), maxPanY);
-          mapTranslateX.setValue(newX);
-          mapTranslateY.setValue(newY);
-        }
-      },
-      onPanResponderRelease: () => {
-        if (currentScale.current < 1.0) {
-          Animated.parallel([
-            Animated.spring(mapScale, { toValue: 1.0, useNativeDriver: false, friction: 7 }),
-            Animated.spring(mapTranslateX, { toValue: 0, useNativeDriver: false, friction: 7 }),
-            Animated.spring(mapTranslateY, { toValue: 0, useNativeDriver: false, friction: 7 }),
-          ]).start();
-        }
-      },
-    })
-  ).current;
-
-  const handleZoomIn = () => {
-    const nextScale = Math.min(currentScale.current + 0.5, 3.5);
-    Animated.spring(mapScale, {
-      toValue: nextScale,
-      useNativeDriver: false,
-      friction: 7,
-    }).start();
-  };
-
-  const handleZoomOut = () => {
-    const nextScale = Math.max(currentScale.current - 0.5, 1.0);
-    Animated.parallel([
-      Animated.spring(mapScale, {
-        toValue: nextScale,
-        useNativeDriver: false,
-        friction: 7,
-      }),
-      ...(nextScale === 1.0
-        ? [
-            Animated.spring(mapTranslateX, { toValue: 0, useNativeDriver: false }),
-            Animated.spring(mapTranslateY, { toValue: 0, useNativeDriver: false }),
-          ]
-        : []),
-    ]).start();
-  };
-
-  const handleRecenter = () => {
-    Animated.parallel([
-      Animated.spring(mapScale, { toValue: 1.0, useNativeDriver: false, friction: 7 }),
-      Animated.spring(mapTranslateX, { toValue: 0, useNativeDriver: false, friction: 7 }),
-      Animated.spring(mapTranslateY, { toValue: 0, useNativeDriver: false, friction: 7 }),
-    ]).start();
-  };
+  const handleZoomIn = () => mapRef.current?.zoomIn();
+  const handleZoomOut = () => mapRef.current?.zoomOut();
+  const handleRecenter = () => mapRef.current?.recenter();
 
   const [filterState, setFilterState] = useState<FilterState>({
     recentFilters: [],
@@ -662,18 +567,17 @@ export default function ExploreScreen() {
     }
   };
 
-  const handlePricePinPress = (salonId: string, price: string) => {
-    setFilterTimes((prev) => prev + 1);
-    if (activePricePin === price && selectedSalonId === salonId) {
-      // Toggle off
-      setActivePricePin(null);
+  // Tapping a real map pin highlights that salon and scrolls the sheet to its card
+  const handlePricePinPress = (salonId: string) => {
+    if (selectedSalonId === salonId) {
       setSelectedSalonId(null);
-    } else {
-      setActivePricePin(price);
-      setSelectedSalonId(salonId);
-      // Add to recent filters so it appears in FilterModal
-      setRecentFilters((prev) => [price, ...prev.filter((item) => item !== price)]);
-      animateToHeight(DEFAULT_HEIGHT);
+      return;
+    }
+    setSelectedSalonId(salonId);
+    animateToHeight(DEFAULT_HEIGHT);
+    const y = cardOffsets.current[salonId];
+    if (y != null) {
+      placesScrollRef.current?.scrollTo({ y: Math.max(0, y - 4), animated: true });
     }
   };
 
@@ -733,6 +637,8 @@ export default function ExploreScreen() {
       amenities: s.amenities || [],
       pinPrice: s.priceFrom || 'Book',
       mapCoord: MAP_PIN_SLOTS[idx % MAP_PIN_SLOTS.length],
+      lat: s.lat ?? null,
+      lng: s.lng ?? null,
     }));
   }, [liveSalons]);
 
@@ -761,31 +667,20 @@ export default function ExploreScreen() {
     return list;
   }, [liveExplorePlaces, activeAmenity, activePricePin, selectedFilters, filterMode]);
 
-  // Dynamic pins on the map: strictly from live backend salons
-  const displayedPins = useMemo(() => {
-    if (activeAmenity) {
-      return liveExplorePlaces.filter((place) => place.amenities.includes(activeAmenity));
-    }
-    if (selectedFilters.length > 0) {
-      return liveExplorePlaces.filter((place) =>
-        selectedFilters.some((filter) => place.amenities.includes(filter))
-      );
-    }
-    if (activePricePin) {
-      return liveExplorePlaces.filter((place) => place.pinPrice === activePricePin);
-    }
-    if (filterMode === 'trending') {
-      return [...liveExplorePlaces]
-        .sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0))
-        .slice(0, 5);
-    }
-    if (filterMode === 'popular') {
-      return [...liveExplorePlaces]
-        .sort((a, b) => parseInt(b.reviews, 10) - parseInt(a.reviews, 10))
-        .slice(0, 5);
-    }
-    return liveExplorePlaces.slice(0, 6);
-  }, [liveExplorePlaces, activeAmenity, selectedFilters, activePricePin, filterMode]);
+  // Real map pins mirror exactly what the list shows (chips / search / filters apply to both)
+  const mapPins = useMemo<LiveMapPin[]>(
+    () =>
+      filteredPlaces
+        .filter((place) => place.lat != null && place.lng != null)
+        .map((place) => ({
+          id: place.id,
+          lat: Number(place.lat),
+          lng: Number(place.lng),
+          label: place.pinPrice,
+          variant: 'price' as const,
+        })),
+    [filteredPlaces]
+  );
 
   // Check if any filter is active
   const hasActiveFilter = Boolean(activeAmenity || activePricePin || selectedFilters.length > 0 || hasAppliedFilters || filterMode);
@@ -905,71 +800,18 @@ export default function ExploreScreen() {
 
   return (
     <View style={styles.container}>
-      {/* ─── Zoomable & Pannable Map Viewport (ONLY the map zooms) ─── */}
-      <View style={styles.mapViewport} {...mapPanResponder.panHandlers}>
-        <Animated.View
-          style={[
-            styles.mapCanvas,
-            {
-              transform: [
-                { translateX: mapTranslateX },
-                { translateY: mapTranslateY },
-                { scale: mapScale },
-              ],
-            },
-          ]}
-        >
-          {/* Map Background Image */}
-          <Image
-            source={require('../../../assets/images/map_bg.png')}
-            style={styles.mapBackground}
-            resizeMode="cover"
-          />
-
-          {/* User Location Pin ("You" Marker from Figma) */}
-          <View style={[styles.userPinContainer, { top: 380, left: (width * 1.6) * 0.48 - 20 }]}>
-            <View style={styles.userAddressBox}>
-              <Text style={styles.userAddressText}>You</Text>
-            </View>
-            <View style={styles.userAddressArrow} />
-            <View style={styles.userMarkerOuterRing}>
-              <View style={styles.userMarkerCircle}>
-                <View style={styles.userMarkerDot} />
-              </View>
-            </View>
-          </View>
-
-          {/* Scattered Interactive Map Price Pins (Dynamic based on active filter) */}
-          {displayedPins.map((place) => (
-            <PricePin
-              key={place.id}
-              price={place.pinPrice}
-              top={place.mapCoord.top}
-              left={place.mapCoord.left}
-              right={place.mapCoord.right}
-              isSelected={activePricePin === place.pinPrice || selectedSalonId === place.id}
-              onPress={() => handlePricePinPress(place.id, place.pinPrice)}
-            />
-          ))}
-
-          {/* Peripheral discovery pins when not filtering */}
-          {!activeAmenity && selectedFilters.length === 0 && (
-            <>
-              <PricePin
-                price="0.00"
-                top={330}
-                left={70}
-                onPress={() => handlePricePinPress('green_vail', '₦3,750.00')}
-              />
-              <PricePin
-                price="₦..."
-                top={250}
-                left={530}
-                onPress={() => handlePricePinPress('aesthetic_flow', '₦78,900.00')}
-              />
-            </>
-          )}
-        </Animated.View>
+      {/* ─── Live Map Viewport (OpenStreetMap · real salon coordinates) ─── */}
+      <View style={styles.mapViewport}>
+        <LiveMap
+          ref={mapRef}
+          pins={mapPins}
+          user={userCoords}
+          selectedId={selectedSalonId}
+          topInset={Math.max(insets.top, 14) + 136}
+          bottomInset={DEFAULT_HEIGHT}
+          onPinPress={handlePricePinPress}
+          fallbackImage={require('../../../assets/images/map_bg.png')}
+        />
 
         {/* Floating Zoom & Recenter Controls on Map */}
         <View style={[styles.zoomControlsContainer, { top: Math.max(insets.top, 14) + 144 }]}>
@@ -1118,11 +960,12 @@ export default function ExploreScreen() {
           <Text style={styles.dragHeaderText}>
             {hasActiveFilter
               ? `${filteredPlaces.length} Popular ${filteredPlaces.length === 1 ? 'Place' : 'Places'} according filtered option`
-              : '3 Popular Places Near You'}
+              : `${filteredPlaces.length} Popular ${filteredPlaces.length === 1 ? 'Place' : 'Places'} Near You`}
           </Text>
         </View>
 
         <ScrollView
+          ref={placesScrollRef}
           style={styles.placesList}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: bottomNavHeight + 40, gap: 10 }}
@@ -1146,8 +989,14 @@ export default function ExploreScreen() {
             </View>
           ) : (
             filteredPlaces.map((place) => (
-              <PlaceCard
+              <View
                 key={place.id}
+                onLayout={(e) => {
+                  cardOffsets.current[place.id] = e.nativeEvent.layout.y;
+                }}
+                style={[styles.placeCardWrap, selectedSalonId === place.id && styles.placeCardWrapSelected]}
+              >
+              <PlaceCard
                 image={place.image}
                 title={place.title}
                 isVerified={place.isVerified}
@@ -1168,6 +1017,7 @@ export default function ExploreScreen() {
                   } as any)
                 }
               />
+              </View>
             ))
           )}
         </ScrollView>
@@ -1232,16 +1082,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     zIndex: 1,
   },
-  mapCanvas: {
-    width: width * 1.6,
-    height: height * 1.3,
-    left: -(width * 0.3),
-    top: -(height * 0.1),
-    position: 'absolute',
+  placeCardWrap: {
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  mapBackground: {
-    width: '100%',
-    height: '100%',
+  placeCardWrapSelected: {
+    borderColor: 'rgba(0, 8, 20, 0.96)',
   },
   zoomControlsContainer: {
     position: 'absolute',
