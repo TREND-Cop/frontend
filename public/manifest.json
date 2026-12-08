@@ -1,7 +1,7 @@
 {
   "name": "TREND",
   "short_name": "TREND",
-  "description": "Book top salons, barbers, and beauty professionals near you.",
+  "description": "Find salons near you, book appointments online instantly, and manage your beauty business with comfort.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -14,7 +14,7 @@ export default function Root({ children }: PropsWithChildren) {
         <title>TREND — Book Salons & Beauty Professionals</title>
         <meta
           name="description"
-          content="Discover and book top salons, barbers, and beauty professionals near you on TREND."
+          content="Find salons near you, book appointments online instantly, and manage your beauty business with comfort."
         />
         <meta name="theme-color" content="#000814" />
         <meta name="application-name" content="TREND" />

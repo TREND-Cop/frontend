@@ -147,7 +147,7 @@ export const OnboardingScreen = ({
               <AnimatedTrendTitle isWebLanding={isWebLanding} />
               <Text style={isWebLanding ? styles.brandDescriptionWeb : styles.brandDescription}>
                 {isWebLanding
-                  ? 'Your one stop beauty platform, discover services and manage your business online with ease.'
+                  ? 'Find salons near you, book appointments online instantly, and manage your beauty business with comfort.'
                   : 'Your one-stop beauty platform, discover beauty services and book them in seconds.'}
               </Text>
             </View>
