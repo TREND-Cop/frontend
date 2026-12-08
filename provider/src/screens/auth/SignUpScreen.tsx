@@ -345,7 +345,7 @@ export const SignUpScreen: React.FC<SignUpScreenProps> = ({
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Trend Business</Text>
             <Text style={styles.headerSubtitle}>
-              Manage your beauty business with ease on Trend Business
+              Manage your business from anywhere and at anytime with no efforts.
             </Text>
           </View>
 
